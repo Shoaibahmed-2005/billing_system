@@ -195,6 +195,7 @@ export default function MaintenancePage({
                     key={a.id}
                     amc={a}
                     phones={reminders.phones}
+                    startDays={reminders.startDays}
                     onEdit={() => setEditing(a)}
                     onRenew={() => void renew(a)}
                   />
@@ -214,6 +215,7 @@ export default function MaintenancePage({
                     key={a.id}
                     amc={a}
                     phones={reminders.phones}
+                    startDays={reminders.startDays}
                     onEdit={() => setEditing(a)}
                     onRenew={() => void renew(a)}
                   />
@@ -262,11 +264,14 @@ const TONE: Record<AmcStatus, 'sage' | 'copper' | 'clay'> = {
 function Row({
   amc,
   phones,
+  startDays,
   onEdit,
   onRenew,
 }: {
   amc: Amc
   phones: ReminderPhone[]
+  /** how many days before the end date the messages begin */
+  startDays: number
   onEdit: () => void
   onRenew: () => void
 }) {
@@ -284,6 +289,24 @@ function Row({
           ? 'ends today'
           : `${left} day${left === 1 ? '' : 's'} left`
 
+  /*
+    What the automatic reminders will actually do about this one.
+
+    This list shows everything ending within 45 days, because that is a
+    useful thing to look at. The messages start far later than that — at
+    whatever "Start reminding" is set to — so a card could say DUE for six
+    weeks while nothing was being sent, and the two readings of that word
+    are impossible to tell apart. Now the card says which it is.
+  */
+  const telling =
+    !amc.active || left === null
+      ? ''
+      : !phones.length
+        ? 'no reminder numbers set'
+        : left <= startDays
+          ? 'reminders going out daily'
+          : `reminders start in ${left - startDays} day${left - startDays === 1 ? '' : 's'}`
+
   return (
     <Card className="transition-all duration-200 hover:-translate-y-0.5 hover:border-line-2">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-4 sm:px-6">
@@ -300,6 +323,15 @@ function Row({
             {amc.startDate || '—'} → {amc.endDate || '—'}
           </div>
           <div className="text-[11.5px] text-muted">{when}</div>
+          {telling ? (
+            <div
+              className={`text-[11.5px] ${
+                telling === 'reminders going out daily' ? 'font-semibold text-sage' : 'text-muted'
+              }`}
+            >
+              {telling}
+            </div>
+          ) : null}
         </div>
 
         <Pill tone={TONE[status]}>{STATUS_LABEL[status]}</Pill>
