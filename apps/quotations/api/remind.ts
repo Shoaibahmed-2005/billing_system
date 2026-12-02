@@ -239,7 +239,27 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   }))
 
   if (dry) {
-    res.status(200).json({ dry: true, numbers: phones.length, contracts: rows.length, due: whoIsDue })
+    /*
+      A dry run that only lists what is due answers half the question. The
+      half that matters when something is missing is why it is missing, so
+      every contract is listed with the three things the rule looks at.
+      Working that out from the outside means guessing.
+    */
+    res.status(200).json({
+      dry: true,
+      today: today.toISOString().slice(0, 10),
+      startDays,
+      numbers: phones.length,
+      contracts: rows.map((r) => ({
+        company: r.company_name,
+        ends: r.end_date,
+        left: daysLeft(r.end_date, today),
+        active: r.active,
+        toldToday: remindedToday(r.last_reminded_at, today),
+        due: shouldTell(r, startDays, today),
+      })),
+      due: whoIsDue,
+    })
     return
   }
   if (!phones.length) {
