@@ -406,6 +406,9 @@ function WhoGetsTold({
   const remove = (id: string) =>
     setS((x) => ({ ...x, phones: x.phones.filter((q) => q.id !== id) }))
 
+  const [saving, setSaving] = useState(false)
+  const [trouble, setTrouble] = useState('')
+
   return (
     <Modal
       open
@@ -465,18 +468,41 @@ function WhoGetsTold({
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-line pt-4">
-          <Button variant="ghost" size="sm" onClick={onClose}>
+        {/*
+          Saying out loud that nothing is kept until Save is pressed. The
+          numbers are typed into a list that looks saved as you type, and
+          the first time this was used for real the numbers were typed, the
+          window was closed, and the reminder list was still empty.
+        */}
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
+          {trouble ? (
+            <p className="mr-auto text-[12px] font-semibold text-clay">{trouble}</p>
+          ) : (
+            <p className="mr-auto text-[12px] text-muted">
+              Nothing is kept until you press Save.
+            </p>
+          )}
+          <Button variant="ghost" size="sm" disabled={saving} onClick={onClose}>
             Cancel
           </Button>
           <Button
             size="sm"
+            disabled={saving}
             onClick={async () => {
-              await saveReminders(s)
-              onDone()
+              setTrouble('')
+              setSaving(true)
+              try {
+                await saveReminders(s)
+                onDone()
+              } catch (e) {
+                // a save that failed in silence is how the list stayed empty
+                setTrouble(e instanceof Error ? e.message : 'Could not save the numbers.')
+              } finally {
+                setSaving(false)
+              }
             }}
           >
-            Save
+            {saving ? 'Saving…' : 'Save'}
           </Button>
         </div>
       </div>
