@@ -115,7 +115,25 @@ export const whatsappNumber = (raw?: string): string => {
 
 const TEMPLATE = 'maintenance_renewal_due'
 
-const send = async (to: string, row: AmcRow): Promise<string | null> => {
+/**
+ * The first line of the message: how long is left, in words.
+ *
+ * The client's idea, and a better one than the fixed wording that went in
+ * first. The same sentence arriving seven mornings running is read once
+ * and skimmed after that; a number that goes down each day reads as
+ * something moving towards a date. It also carries the case that matters
+ * most — a contract that has already lapsed, where the number goes up and
+ * the wording changes.
+ */
+export const countdown = (left: number | null): string => {
+  if (left === null) return 'no end date recorded'
+  if (left < 0) return `lapsed ${-left} day${left === -1 ? '' : 's'} ago`
+  if (left === 0) return 'ends today'
+  if (left === 1) return '1 day left'
+  return `${left} days left`
+}
+
+const send = async (to: string, row: AmcRow, today: Date): Promise<string | null> => {
   const number = whatsappNumber(to)
   if (!number) return 'not a number this can send to'
 
@@ -131,6 +149,7 @@ const send = async (to: string, row: AmcRow): Promise<string | null> => {
         {
           type: 'body',
           parameters: [
+            { type: 'text', text: field(countdown(daysLeft(row.end_date, today))) },
             { type: 'text', text: field(row.company_name) },
             { type: 'text', text: field(machine) },
             { type: 'text', text: field(row.start_date) },
@@ -296,7 +315,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   for (const row of due) {
     let any = false
     for (const p of phones) {
-      const bad = await send(p.phone, row)
+      const bad = await send(p.phone, row, today)
       if (bad) trouble.push(`${row.company_name} → ${p.name || p.phone}: ${bad}`)
       else {
         sent++
