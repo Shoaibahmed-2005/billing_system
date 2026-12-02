@@ -212,6 +212,29 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     }
   }
 
+  /*
+    templates=1 asks Meta what it thinks of the templates on this account.
+
+    A send that fails with "template name does not exist in the translation"
+    means the template is not approved, is named differently, or is in
+    another language — three causes, one message, and no way to tell them
+    apart from out here. The server has the token, so it can ask; which is
+    better than passing a token that never expires around in order to.
+  */
+  if (/[?&]templates=1(&|$)/.test(req.url ?? '')) {
+    const waba = process.env.WHATSAPP_WABA_ID
+    if (!waba) {
+      res.status(500).json({ error: 'WHATSAPP_WABA_ID is not set' })
+      return
+    }
+    const r = await fetch(
+      `https://graph.facebook.com/v21.0/${waba}/message_templates?fields=name,status,category,language,rejected_reason&limit=50`,
+      { headers: { Authorization: `Bearer ${process.env.WHATSAPP_TOKEN}` } },
+    )
+    res.status(r.status).json(await r.json())
+    return
+  }
+
   const today = new Date()
   // dry=1 works out who would be told, and tells nobody
   const dry = /[?&]dry=1(&|$)/.test(req.url ?? '')
