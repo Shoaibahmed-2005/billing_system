@@ -154,32 +154,54 @@ export const shouldTell = (
 
 /* ------------------------------------------------------------- the run -- */
 
-export default async function handler(req: Request): Promise<Response> {
+/*
+  Vercel's Node runtime hands a function the request and response objects,
+  not the Web Request and Response. Written the other way round it does not
+  fail to compile or to deploy — it fails when it is called, which is the
+  worst of the three, so these are the shapes it actually gets.
+*/
+type Req = { url?: string; headers: Record<string, string | string[] | undefined> }
+type Res = {
+  status: (code: number) => Res
+  json: (body: unknown) => void
+}
+
+export default async function handler(req: Req, res: Res): Promise<void> {
   /*
     Vercel sends the scheduler's secret as a bearer token. Without this
     anyone who guessed the path could make the firm's phone buzz, and worse,
     could burn through the message allowance.
   */
   const secret = process.env.CRON_SECRET
-  const given = req.headers.get('authorization')
+  const given = req.headers.authorization
   if (secret && given !== `Bearer ${secret}`) {
-    return Response.json({ error: 'not for you' }, { status: 401 })
+    res.status(401).json({ error: 'not for you' })
+    return
   }
 
-  if (!supabaseUrl()) return Response.json({ error: 'SUPABASE_URL is not set' }, { status: 500 })
+  if (!supabaseUrl()) {
+    res.status(500).json({ error: 'SUPABASE_URL is not set' })
+    return
+  }
   for (const name of ['SUPABASE_SERVICE_KEY', 'WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID']) {
-    if (!process.env[name]) return Response.json({ error: `${name} is not set` }, { status: 500 })
+    if (!process.env[name]) {
+      res.status(500).json({ error: `${name} is not set` })
+      return
+    }
   }
 
   const today = new Date()
   // dry=1 works out who would be told, and tells nobody
-  const dry = new URL(req.url).searchParams.get('dry') === '1'
+  const dry = /[?&]dry=1(&|$)/.test(req.url ?? '')
 
   const [amcRes, setRes] = await Promise.all([
     fetch(api('amcs?select=*'), { headers: headers() }),
     fetch(api('settings?key=eq.reminders&select=value'), { headers: headers() }),
   ])
-  if (!amcRes.ok) return Response.json({ error: `contracts: ${await amcRes.text()}` }, { status: 502 })
+  if (!amcRes.ok) {
+    res.status(502).json({ error: `contracts: ${await amcRes.text()}` })
+    return
+  }
 
   const rows = (await amcRes.json()) as AmcRow[]
   const settings = setRes.ok ? ((await setRes.json())[0]?.value ?? {}) : {}
@@ -188,15 +210,19 @@ export default async function handler(req: Request): Promise<Response> {
 
   const due = rows.filter((r) => shouldTell(r, startDays, today))
 
-  if (!phones.length) {
-    return Response.json({ sent: 0, due: due.length, note: 'no numbers on the reminder list' })
-  }
+  const whoIsDue = due.map((r) => ({
+    company: r.company_name,
+    ends: r.end_date,
+    left: daysLeft(r.end_date, today),
+  }))
+
   if (dry) {
-    return Response.json({
-      dry: true,
-      numbers: phones.length,
-      due: due.map((r) => ({ company: r.company_name, ends: r.end_date, left: daysLeft(r.end_date, today) })),
-    })
+    res.status(200).json({ dry: true, numbers: phones.length, contracts: rows.length, due: whoIsDue })
+    return
+  }
+  if (!phones.length) {
+    res.status(200).json({ sent: 0, due: due.length, note: 'no numbers on the reminder list' })
+    return
   }
 
   let sent = 0
@@ -226,5 +252,5 @@ export default async function handler(req: Request): Promise<Response> {
     }
   }
 
-  return Response.json({ sent, contracts: due.length, numbers: phones.length, trouble })
+  res.status(200).json({ sent, contracts: due.length, numbers: phones.length, trouble })
 }
