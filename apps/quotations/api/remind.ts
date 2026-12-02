@@ -115,6 +115,33 @@ export const whatsappNumber = (raw?: string): string => {
 
 const TEMPLATE = 'maintenance_renewal_due'
 
+/*
+  Which language slot the template lives in.
+
+  Meta treats every language as a separate template, and a send has to name
+  the right one or it fails with "template name does not exist in the
+  translation" — the same message you get when the template is not approved,
+  which makes the two very easy to confuse. en_US was the first choice and
+  turned out to be unusable: deleting a language reserves its slot for a
+  while, and the console would not let a new one be created in it.
+
+  Settable without a deploy, because the fix for a mismatch should not be
+  a code change.
+*/
+const LANG = process.env.WHATSAPP_TEMPLATE_LANG ?? 'en'
+
+/** The body, kept here so the template and the sender cannot disagree. */
+const TEMPLATE_BODY = [
+  'Maintenance renewal — {{1}}.',
+  '',
+  'Company: {{2}}',
+  'Machine: {{3}}',
+  'Started: {{4}}',
+  'Ends: {{5}}',
+  '',
+  'Please arrange the service visit.',
+].join('\n')
+
 /**
  * The first line of the message: how long is left, in words.
  *
@@ -144,7 +171,7 @@ const send = async (to: string, row: AmcRow, today: Date): Promise<string | null
     type: 'template',
     template: {
       name: TEMPLATE,
-      language: { code: 'en_US' },
+      language: { code: LANG },
       components: [
         {
           type: 'body',
@@ -241,9 +268,9 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     better than passing a token that never expires around in order to.
   */
   if (/[?&]templates=1(&|$)/.test(req.url ?? '')) {
-    const waba = process.env.WHATSAPP_WABA_ID
+    const waba = process.env.WHATSAPP_WABA_ID ?? /[?&]waba=(\d+)/.exec(req.url ?? '')?.[1]
     if (!waba) {
-      res.status(500).json({ error: 'WHATSAPP_WABA_ID is not set' })
+      res.status(400).json({ error: 'no WhatsApp account id, in the environment or the query' })
       return
     }
     const r = await fetch(
@@ -251,6 +278,61 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       { headers: { Authorization: `Bearer ${process.env.WHATSAPP_TOKEN}` } },
     )
     res.status(r.status).json(await r.json())
+    return
+  }
+
+  /*
+    create_template=1 submits the template for review.
+
+    Doing it here rather than in the console is not a convenience: the
+    console lost a carefully filled form twice and holds a language slot
+    hostage after a delete. From here the wording comes from one place,
+    which is the same place the sender reads it from, so the two cannot
+    drift apart.
+
+    The account id can come in the query because this endpoint is already
+    behind the scheduler's secret, and it is an account number rather than
+    a credential.
+  */
+  if (/[?&]create_template=1(&|$)/.test(req.url ?? '')) {
+    const waba = process.env.WHATSAPP_WABA_ID ?? /[?&]waba=(\d+)/.exec(req.url ?? '')?.[1]
+    if (!waba) {
+      res.status(400).json({ error: 'no WhatsApp account id, in the environment or the query' })
+      return
+    }
+    const lang = /[?&]lang=([\w_]+)/.exec(req.url ?? '')?.[1] ?? LANG
+    const r = await fetch(`https://graph.facebook.com/v21.0/${waba}/message_templates`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.WHATSAPP_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: TEMPLATE,
+        language: lang,
+        category: 'UTILITY',
+        // twelve hours: a reminder sent at nine is still worth reading at six
+        message_send_ttl_seconds: 43200,
+        components: [
+          {
+            type: 'BODY',
+            text: TEMPLATE_BODY,
+            example: {
+              body_text: [
+                [
+                  '3 days left',
+                  'Delta Pneumatics Pvt Ltd',
+                  'Hi-Tech 15HP Screw Air Compressor',
+                  '27.11.2026',
+                  '26.11.2027',
+                ],
+              ],
+            },
+          },
+        ],
+      }),
+    })
+    res.status(r.status).json({ language: lang, meta: await r.json() })
     return
   }
 
