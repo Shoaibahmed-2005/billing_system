@@ -4,7 +4,8 @@
   "outputDirectory": "dist",
   "installCommand": "cd ../.. && npm install",
   "framework": null,
-  "rewrites": [{ "source": "/((?!assets/).*)", "destination": "/index.html" }],
+  "rewrites": [{ "source": "/((?!assets/|api/).*)", "destination": "/index.html" }],
+  "crons": [{ "path": "/api/remind", "schedule": "30 3 * * *" }],
   "headers": [
     {
       "source": "/assets/(.*)",
