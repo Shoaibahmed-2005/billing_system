@@ -94,13 +94,35 @@ const field = (v: string): string => {
   return t ? t.slice(0, 120) : '—'
 }
 
+/**
+ * A typed number turned into the digits WhatsApp wants.
+ *
+ * The same rule the buttons on the screen use, copied for the same reason
+ * the dates are, and checked the same way: ten digits are an Indian mobile
+ * and get 91 in front, a leading zero is a trunk prefix and comes off, and
+ * anything else is not a number this can send to. Returning '' rather than
+ * guessing matters — a wrong number here is a message about one firm's
+ * machines arriving on a stranger's phone.
+ */
+export const whatsappNumber = (raw?: string): string => {
+  const digits = (raw ?? '').replace(/\D/g, '')
+  if (!digits) return ''
+  if (digits.length === 10) return `91${digits}`
+  if (digits.length === 12 && digits.startsWith('91')) return digits
+  if (digits.length === 11 && digits.startsWith('0')) return `91${digits.slice(1)}`
+  return ''
+}
+
 const TEMPLATE = 'maintenance_renewal_due'
 
 const send = async (to: string, row: AmcRow): Promise<string | null> => {
+  const number = whatsappNumber(to)
+  if (!number) return 'not a number this can send to'
+
   const machine = [row.equipment, row.serial_no].filter(Boolean).join(' · ')
   const body = {
     messaging_product: 'whatsapp',
-    to: to.replace(/[^\d]/g, ''),
+    to: number,
     type: 'template',
     template: {
       name: TEMPLATE,

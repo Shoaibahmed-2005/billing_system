@@ -29,6 +29,7 @@ execFileSync(
     path.join(root, 'node_modules/typescript/bin/tsc'),
     'apps/quotations/api/remind.ts',
     'packages/shared/src/amc.ts',
+    'packages/shared/src/pdf.ts',
     '--outDir', out,
     '--module', 'commonjs',
     '--target', 'es2020',
@@ -39,6 +40,7 @@ execFileSync(
 
 const sender = require(path.join(out, 'apps/quotations/api/remind.js'))
 const app = require(path.join(out, 'packages/shared/src/amc.js'))
+const appPdf = require(path.join(out, 'packages/shared/src/pdf.js'))
 
 const today = new Date(2026, 11, 2) // 02.12.2026
 const dotted = (d) => `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`
@@ -90,6 +92,32 @@ if (app.remindedToday({ lastRemindedAt: already.last_reminded_at }, today) !== t
   console.log('  DISAGREE  the app and the sender read lastRemindedAt differently')
 }
 
+/*
+  The other copied rule: turning a typed number into the digits WhatsApp
+  wants. Getting this wrong sends a firm's private business to a stranger,
+  so the two implementations are held against each other as well.
+*/
+const numbers = [
+  '9994344413',
+  '99943 44413',
+  '+91 99943 44413',
+  '919994344413',
+  '09994344413',
+  '044 2625 4411',
+  '12345',
+  '',
+  'not a number',
+  '+1 555 146 0716',
+]
+for (const n of numbers) {
+  const mine = sender.whatsappNumber(n)
+  const theirs = appPdf.whatsappNumber(n)
+  if (mine !== theirs) {
+    bad++
+    console.log(`  DISAGREE  ${JSON.stringify(n).padEnd(18)} sender=${JSON.stringify(mine)} app=${JSON.stringify(theirs)}`)
+  }
+}
+
 fs.rmSync(out, { recursive: true, force: true })
-console.log(bad ? `\n${bad} disagreement(s)` : `\nthe two agree on all ${cases.length + 3} cases`)
+console.log(bad ? `\n${bad} disagreement(s)` : `\nthe two agree on all ${cases.length + 3 + numbers.length} cases`)
 process.exit(bad ? 1 : 0)
