@@ -67,7 +67,15 @@ type AmcRow = {
 
 type Phone = { id: string; name: string; phone: string }
 
-const api = (path: string) => `${process.env.SUPABASE_URL}/rest/v1/${path}`
+/*
+  The browser app already has the project URL as VITE_SUPABASE_URL, and it
+  is not a secret — it is in the public bundle by design. So fall back to
+  it rather than make somebody keep a second copy of the same value in step
+  with the first. The key is a different matter and has no fallback.
+*/
+const supabaseUrl = () => process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? ''
+
+const api = (path: string) => `${supabaseUrl()}/rest/v1/${path}`
 
 const headers = () => ({
   apikey: process.env.SUPABASE_SERVICE_KEY ?? '',
@@ -158,7 +166,8 @@ export default async function handler(req: Request): Promise<Response> {
     return Response.json({ error: 'not for you' }, { status: 401 })
   }
 
-  for (const name of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID']) {
+  if (!supabaseUrl()) return Response.json({ error: 'SUPABASE_URL is not set' }, { status: 500 })
+  for (const name of ['SUPABASE_SERVICE_KEY', 'WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID']) {
     if (!process.env[name]) return Response.json({ error: `${name} is not set` }, { status: 500 })
   }
 
