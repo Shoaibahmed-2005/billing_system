@@ -2,9 +2,8 @@ import { useState } from 'react'
 import type { Product } from '@naveen/shared/types'
 import { newId } from '@naveen/shared/store'
 import { Button, Field, Input, Select } from '@naveen/shared/ui'
+import { PERS, UNITS } from '@naveen/shared/units'
 
-const UNITS = ['No', 'Nos', 'Set', 'Ltrs', 'Kg', 'Mtr', 'Pair', 'Box']
-const PERS = ['Each', 'Set', 'Ltr', 'Kg', 'Mtr', 'Box']
 const GST_SLABS = [0, 5, 12, 18, 28]
 
 const blank = (): Product => ({

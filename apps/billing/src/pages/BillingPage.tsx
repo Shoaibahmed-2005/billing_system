@@ -15,6 +15,7 @@ import { downloadBlob, invoiceFileName, invoiceToPdfBlob, sharePdf } from '@nave
 import { newId, saveCompany, saveInvoice, saveProduct } from '@naveen/shared/store'
 import { isDuplicateNo, lastInvoiceOfYear, nextInvoiceNo } from '@naveen/shared/invoiceNo'
 import ProductForm from '../components/ProductForm'
+import LineForm from '../components/LineForm'
 import InvoiceDocument from '../components/InvoiceDocument'
 import CompanyForm from '../components/CompanyForm'
 import { Button, Card, CardHead, Field, Input, Modal, Pill, Select } from '@naveen/shared/ui'
@@ -145,19 +146,37 @@ export default function BillingPage({
     setItems(base.map((i) => ({ ...i, rate: round4(i.rate * factor) })))
   }
 
-  const addItem = (p: Product) => {
-    const existing = items.find((i) => i.productId === p.id && i.kind === 'goods')
-    setItems((list) => {
-      const match = list.find((i) => i.productId === p.id && i.kind === 'goods')
-      if (match) {
-        return list.map((i) => (i.lineId === match.lineId ? { ...i, qty: i.qty + 1 } : i))
-      }
-      return [...list, toItem(p)]
-    })
-    setFlash(null)
+  /*
+    Tapping a part in the catalogue asks for the three things that change
+    per job before the line goes on: how many, in what, and at what rate.
+    It used to add a line of one at the catalogue's rate, which was fine
+    while the catalogue held real prices and became useless once the firm
+    loaded their own list with every rate at zero.
+  */
+  const [picking, setPicking] = useState<Product | null>(null)
 
-    const n = existing ? existing.qty + 1 : onBill.get(p.id) ? (onBill.get(p.id) ?? 0) + 1 : 1
-    setJustAdded({ name: p.name, n })
+  const lineFor = (p: Product): InvoiceItem | null =>
+    p.kind === 'service' ? null : (items.find((i) => i.productId === p.id) ?? null)
+
+  const addItem = (p: Product, values: { qty: number; unit: string; rate: number }) => {
+    const match = p.kind === 'service' ? undefined : items.find((i) => i.productId === p.id)
+
+    setItems((list) => {
+      const hit = p.kind === 'service' ? undefined : list.find((i) => i.productId === p.id)
+      // a part already on the bill is corrected, not listed a second time
+      if (hit) {
+        return list.map((i) =>
+          i.lineId === hit.lineId
+            ? { ...i, qty: values.qty, unit: values.unit, rate: values.rate }
+            : i,
+        )
+      }
+      return [...list, { ...toItem(p), qty: values.qty, unit: values.unit, rate: values.rate }]
+    })
+
+    setFlash(null)
+    setPicking(null)
+    setJustAdded({ name: p.name, n: match ? values.qty : values.qty })
     window.clearTimeout(addedTimer.current)
     addedTimer.current = window.setTimeout(() => setJustAdded(null), 2400)
   }
@@ -473,7 +492,7 @@ export default function BillingPage({
                   return (
                   <button
                     key={p.id}
-                    onClick={() => addItem(p)}
+                    onClick={() => setPicking(p)}
                     className={`group rounded-xl2 border px-3.5 py-3 text-left
                       transition-all duration-200 ease-out
                       hover:-translate-y-0.5 hover:scale-[1.025] hover:border-copper
@@ -570,7 +589,12 @@ export default function BillingPage({
                           </button>
                         </div>
 
-                        <div className="mt-2 grid grid-cols-3 gap-2 pl-6">
+                        {/*
+                          Two across on a phone and four on anything wider.
+                          Four 63px cells at 375 leaves an eight-digit HSN
+                          code with nowhere to go.
+                        */}
+                        <div className="mt-2 grid grid-cols-2 gap-2 pl-6 sm:grid-cols-4">
                           <label className="block">
                             <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.08em] text-muted">
                               HSN
@@ -580,6 +604,20 @@ export default function BillingPage({
                               onChange={(e) => patchItem(it.lineId, { hsn: e.target.value })}
                               className={`${cell} font-mono text-[12px]`}
                             />
+                          </label>
+                          <label className="block">
+                            <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.08em] text-muted">
+                              Unit
+                            </span>
+                            {isService ? (
+                              <div className={`${cell} text-muted`}>—</div>
+                            ) : (
+                              <input
+                                value={it.unit}
+                                onChange={(e) => patchItem(it.lineId, { unit: e.target.value })}
+                                className={cell}
+                              />
+                            )}
                           </label>
                           <label className="block">
                             <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.08em] text-muted">
@@ -629,13 +667,14 @@ export default function BillingPage({
                 </div>
 
                 <div className="hidden overflow-x-auto lg:block">
-                <table className="w-full min-w-[720px] text-[13px]">
+                <table className="w-full min-w-[800px] text-[13px]">
                   <thead>
                     <tr className="border-b border-line text-[10.5px] font-bold uppercase tracking-[0.08em] text-muted">
                       <th className="w-10 py-2.5 pl-6 text-left">#</th>
                       <th className="py-2.5 text-left">Description</th>
                       <th className="w-24 py-2.5 text-left">HSN</th>
-                      <th className="w-24 py-2.5 text-right">Qty</th>
+                      <th className="w-20 py-2.5 text-right">Qty</th>
+                      <th className="w-20 py-2.5 text-left">Unit</th>
                       <th className="w-28 py-2.5 text-right">Rate</th>
                       <th className="w-28 py-2.5 text-right">Taxable</th>
                       <th className="w-28 py-2.5 text-right">GST</th>
@@ -677,6 +716,17 @@ export default function BillingPage({
                                 value={it.qty}
                                 onChange={(e) => patchItem(it.lineId, { qty: Number(e.target.value) })}
                                 className="w-20 rounded-lg bg-transparent px-1.5 py-1 text-right tabular-nums outline-none transition-colors focus:bg-bone-2"
+                              />
+                            )}
+                          </td>
+                          <td className="py-2 pl-2 pr-3">
+                            {isService ? (
+                              <span className="text-muted">—</span>
+                            ) : (
+                              <input
+                                value={it.unit}
+                                onChange={(e) => patchItem(it.lineId, { unit: e.target.value })}
+                                className="w-16 rounded-lg bg-transparent px-1.5 py-1 outline-none transition-colors focus:bg-bone-2"
                               />
                             )}
                           </td>
@@ -822,6 +872,15 @@ export default function BillingPage({
         />
       ) : null}
 
+      {picking ? (
+        <LineForm
+          product={picking}
+          existing={lineFor(picking)}
+          onAdd={(values) => addItem(picking, values)}
+          onClose={() => setPicking(null)}
+        />
+      ) : null}
+
       <Modal
         open={addProduct}
         onClose={() => setAddProduct(false)}
@@ -833,7 +892,8 @@ export default function BillingPage({
           onSave={async (p) => {
             await saveProduct(p)
             onProductsChanged()
-            addItem(p)
+            // the form just asked for the rate and the unit; do not ask twice
+            addItem(p, { qty: 1, unit: p.unit, rate: p.rate })
             setAddProduct(false)
             say('ok', `${p.name} added to the catalogue.`)
           }}
