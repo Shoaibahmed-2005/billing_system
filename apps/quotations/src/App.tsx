@@ -13,11 +13,12 @@ import {
   listProducts,
   listQuotations,
   newId,
+  saveCompany,
   saveProduct,
   saveQuotation,
 } from '@naveen/shared/store'
 import { getSeller } from '@naveen/shared/store'
-import { SELLER } from '@naveen/shared/seller'
+import { HOME_STATE, INDIAN_STATES, SELLER } from '@naveen/shared/seller'
 import type { Company, Product, Seller } from '@naveen/shared/types'
 import {
   calcQuote,
@@ -36,7 +37,7 @@ import { documentsToPdfBlob } from '@naveen/shared/billPdf'
 import { downloadBlob } from '@naveen/shared/pdf'
 import { money, todayDotted } from '@naveen/shared/format'
 import SignIn from '@naveen/shared/SignIn'
-import { Button, Card, CardHead, Field, Input, Modal, Select } from '@naveen/shared/ui'
+import { Button, Card, CardHead, Field, Input, Modal, SearchSelect, Select, TextArea } from '@naveen/shared/ui'
 import { UNITS } from '@naveen/shared/units'
 import QuotationDocument from './components/QuotationDocument'
 import MaintenancePage from './MaintenancePage'
@@ -252,6 +253,7 @@ function Shell() {
             setEditing(q)
             setQuotations(await listQuotations())
           }}
+          onCompaniesChanged={async () => setCompanies(await listCompanies())}
           onProductsChanged={async () => setProducts(await listProducts())}
           onNew={startNew}
         />
@@ -334,6 +336,7 @@ function Desk({
   ready,
   initial,
   onSaved,
+  onCompaniesChanged,
   onProductsChanged,
   onNew,
 }: {
@@ -346,6 +349,7 @@ function Desk({
   /** the saved quotation being edited, or null for a blank one */
   initial: Quotation | null
   onSaved: (q: Quotation) => void | Promise<void>
+  onCompaniesChanged: () => void | Promise<void>
   onProductsChanged: () => void | Promise<void>
   onNew: () => void
 }) {
@@ -400,6 +404,7 @@ function Desk({
   const [showSignature, setShowSignature] = useState(true)
   const [showSeal, setShowSeal] = useState(true)
   const [addingProduct, setAddingProduct] = useState(false)
+  const [addingCompany, setAddingCompany] = useState(false)
   const { box, scale, height } = useFitToWidth(sheet, sheetWidthMm)
 
   /*
@@ -568,9 +573,16 @@ function Desk({
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase()
     const list = products.filter((p) => p.active)
-    if (!t) return list.slice(0, 8)
-    return list.filter((p) => `${p.name} ${p.hsn}`.toLowerCase().includes(t)).slice(0, 8)
+    if (!t) return list
+    return list.filter((p) => `${p.name} ${p.hsn}`.toLowerCase().includes(t))
   }, [products, q])
+  const onQuote = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const item of items) {
+      if (item.productId) counts.set(item.productId, (counts.get(item.productId) ?? 0) + 1)
+    }
+    return counts
+  }, [items])
 
   return (
     <div className="anim-rise mx-auto max-w-[1400px] px-4 py-8 sm:px-6">
@@ -628,14 +640,24 @@ function Desk({
             <CardHead title="Quotation details" />
             <div className="grid gap-3.5 px-4 py-4 sm:px-5 sm:grid-cols-2">
               <Field label="For company" className="sm:col-span-2">
-                <Select value={buyerId} onChange={(e) => setBuyerId(e.target.value)}>
-                  <option value="">Select a company…</option>
-                  {companies.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
+                <div className="flex gap-2">
+                  <SearchSelect
+                    value={buyerId}
+                    onChange={setBuyerId}
+                    options={companies
+                      .filter((c) => c.active)
+                      .map((c) => ({
+                        value: c.id,
+                        label: `${c.name} — ${c.state}`,
+                      }))}
+                    placeholder="Select a company…"
+                    searchPlaceholder="Search company…"
+                    emptyText="No matching company"
+                  />
+                  <Button variant="outline" size="md" onClick={() => setAddingCompany(true)}>
+                    + New
+                  </Button>
+                </div>
               </Field>
 
               <Field label="Dated">
@@ -760,37 +782,79 @@ function Desk({
               }
             />
             <div className="px-4 py-4 sm:px-5">
-              <Input
-
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Search the catalogue to add a line…"
-              />
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <Input
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    placeholder="Search name or HSN…"
+                    className="h-10 py-2"
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={addBlankLine}
-                  className="rounded-full border border-dashed border-line-2 bg-card px-3 py-1.5 text-[12px] font-semibold text-muted transition-colors hover:border-copper hover:text-copper"
+                  className="h-10 shrink-0 rounded-full border border-dashed border-line-2 bg-card px-3.5 text-[12.5px] font-semibold text-muted transition-colors hover:border-copper hover:text-copper"
                 >
                   + Blank line
                 </button>
                 <button
                   type="button"
                   onClick={() => setAddingProduct(true)}
-                  className="rounded-full border border-copper/40 bg-copper/8 px-3 py-1.5 text-[12px] font-semibold text-copper transition-colors hover:bg-copper hover:text-bone"
+                  className="h-10 shrink-0 rounded-full border border-copper/40 bg-copper/8 px-3.5 text-[12.5px] font-semibold text-copper transition-colors hover:bg-copper hover:text-bone"
                 >
                   + New product
                 </button>
-                {shown.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => addProduct(p)}
-                    className="rounded-full border border-line bg-card px-3 py-1.5 text-[12px] text-ink transition-colors hover:border-copper hover:text-copper"
-                  >
-                    {p.name}
-                  </button>
-                ))}
+              </div>
+
+              <div className="scroll-thin mt-3 max-h-[250px] overflow-y-auto pr-1">
+                {shown.length === 0 ? (
+                  <p className="py-4 text-center text-[12.5px] text-muted">
+                    No matching products in the catalogue.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {shown.map((p) => {
+                      const added = onQuote.get(p.id) ?? 0
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => addProduct(p)}
+                          className={`group rounded-xl2 border px-3 py-2.5 text-left transition-all duration-150 hover:border-copper hover:shadow-[0_10px_22px_-16px_rgba(180,113,58,0.85)] active:scale-[0.99] ${
+                            added > 0 ? 'border-copper/70 bg-copper/[0.06]' : 'border-line bg-card'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="line-clamp-2 text-[12.5px] font-bold leading-snug text-ink">
+                              {p.name}
+                            </span>
+                            <span className="flex shrink-0 items-center gap-1">
+                              {added > 0 ? (
+                                <span className="rounded-full bg-copper px-2 py-0.5 text-[10px] font-bold text-bone">
+                                  Added {added}
+                                </span>
+                              ) : null}
+                              {p.hsn ? (
+                                <span className="rounded-full bg-bone-2 px-2 py-0.5 font-mono text-[10px] text-ink-2">
+                                  {p.hsn}
+                                </span>
+                              ) : null}
+                            </span>
+                          </div>
+                          <div className="mt-1.5 flex items-center justify-between">
+                            <span className="text-[12.5px] font-bold text-copper">
+                              {money(p.rate)}
+                            </span>
+                            <span className="text-[11px] text-muted">
+                              {p.kind === 'service' ? 'Service' : `per ${p.per}`} · {p.gstRate}%
+                            </span>
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
 
               <div className="mt-4 space-y-2.5">
@@ -982,7 +1046,151 @@ function Desk({
           }}
         />
       ) : null}
+
+      {addingCompany ? (
+        <NewCompanyModal
+          existing={companies}
+          onClose={() => setAddingCompany(false)}
+          onCreated={async (c) => {
+            await onCompaniesChanged()
+            setBuyerId(c.id)
+            setAddingCompany(false)
+          }}
+        />
+      ) : null}
     </div>
+  )
+}
+
+function NewCompanyModal({
+  existing,
+  onClose,
+  onCreated,
+}: {
+  existing: Company[]
+  onClose: () => void
+  onCreated: (c: Company) => void | Promise<void>
+}) {
+  const [name, setName] = useState('')
+  const [address, setAddress] = useState('')
+  const [gstin, setGstin] = useState('')
+  const [state, setState] = useState(HOME_STATE)
+  const [phone, setPhone] = useState('')
+  const [email, setEmail] = useState('')
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const submit = async () => {
+    const clean = name.trim()
+    if (!clean) {
+      setError('Company name is required.')
+      return
+    }
+    if (!address.trim()) {
+      setError('Address is required.')
+      return
+    }
+    const dup = existing.find((c) => c.name.trim().toLowerCase() === clean.toLowerCase())
+    if (dup) {
+      setError(`"${dup.name}" already exists in the companies list.`)
+      return
+    }
+    setSaving(true)
+    setError('')
+    try {
+      const company: Company = {
+        id: newId('c'),
+        name: clean,
+        addressLines: address
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean),
+        gstin: gstin.trim().toUpperCase(),
+        state,
+        phone: phone.trim(),
+        email: email.trim(),
+        active: true,
+      }
+      await saveCompany(company)
+      await onCreated(company)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save company.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="New company"
+      subtitle="Saves to the shared database so it appears on both Quotations and Billing."
+      width="max-w-lg"
+    >
+      <div className="space-y-4">
+        <Field label="Company name">
+          <Input
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value)
+              setError('')
+            }}
+            placeholder="e.g. Primetec Industries"
+          />
+        </Field>
+        <Field label="Address" hint="One line per row — printed on the quotation and bill.">
+          <TextArea
+            rows={3}
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder={'No.164/39, Tiny Sector,\nSIDCO Industrial Estate,\nChennai - 600098.'}
+          />
+        </Field>
+        <div className="grid grid-cols-2 gap-3.5">
+          <Field label="GSTIN">
+            <Input
+              value={gstin}
+              onChange={(e) => setGstin(e.target.value.toUpperCase())}
+              placeholder="33AFRPV0173R1ZL"
+              className="font-mono tracking-tight"
+            />
+          </Field>
+          <Field label="State">
+            <Select value={state} onChange={(e) => setState(e.target.value)}>
+              {INDIAN_STATES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Phone">
+            <Input
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="044 2625 4411"
+            />
+          </Field>
+          <Field label="Email">
+            <Input
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="accounts@company.in"
+            />
+          </Field>
+        </div>
+        {error ? <p className="text-[12.5px] font-semibold text-clay">{error}</p> : null}
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button onClick={() => void submit()} disabled={saving}>
+            {saving ? 'Saving…' : 'Save & select'}
+          </Button>
+        </div>
+      </div>
+    </Modal>
   )
 }
 

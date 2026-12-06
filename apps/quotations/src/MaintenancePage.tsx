@@ -26,7 +26,7 @@ import {
 } from '@naveen/shared/store'
 import { whatsappNumber } from '@naveen/shared/pdf'
 import { money } from '@naveen/shared/format'
-import { Button, Card, Empty, Field, Input, Modal, Pill, Select } from '@naveen/shared/ui'
+import { Button, Card, Empty, Field, Input, Modal, Pill, SearchSelect, Select } from '@naveen/shared/ui'
 
 /**
  * Annual maintenance.
@@ -588,24 +588,26 @@ function ContractForm({
       <div className="space-y-4">
         <div className="grid gap-3.5 sm:grid-cols-2">
           <Field label="Company" className="sm:col-span-2">
-            <Select
+            <SearchSelect
               value={a.companyId ?? ''}
-              onChange={(e) => {
-                const c = companies.find((x) => x.id === e.target.value) ?? null
+              onChange={(id) => {
+                const c = companies.find((x) => x.id === id) ?? null
                 setA((x) => ({
                   ...x,
                   companyId: c?.id ?? null,
                   companyName: c?.name ?? x.companyName,
                 }))
               }}
-            >
-              <option value="">Select a company…</option>
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
+              options={companies
+                .filter((c) => c.active)
+                .map((c) => ({
+                  value: c.id,
+                  label: `${c.name} — ${c.state}`,
+                }))}
+              placeholder="Select a company…"
+              searchPlaceholder="Search company…"
+              emptyText="No matching company"
+            />
           </Field>
 
           <Field label="Add machine / product from catalogue" hint="Pick one or more products — each selection adds to the list below." className="sm:col-span-2">
