@@ -142,12 +142,14 @@ const LANG = process.env.WHATSAPP_TEMPLATE_LANG ?? 'en'
 const TEMPLATE_RENEWED = 'maintenance_renewed'
 
 const TEMPLATE_RENEWED_BODY = [
-  'Maintenance renewed.',
+  'Maintenance contract has been renewed.',
   '',
   'Company: {{1}}',
   'Machine: {{2}}',
   'Covered from: {{3}}',
   'Next due: {{4}}',
+  '',
+  'No further action needed until the next renewal date.',
 ].join('\n')
 
 /** The body, kept here so the template and the sender cannot disagree. */
