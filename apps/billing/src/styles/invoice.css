@@ -268,6 +268,27 @@ tr.filler td {
   padding: 0;
 }
 
+.desc-note {
+  padding: 3mm 1.4mm 1.2mm;
+}
+
+.desc-note-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+.inv-note {
+  display: block;
+  resize: vertical;
+  min-height: 9mm;
+  line-height: 1.35;
+}
+
+.inv-note::placeholder {
+  color: #a6998a;
+}
+
 /* totals block — only the Amount column carries horizontal rules */
 
 tr.subtotal td.c-amt {
@@ -421,18 +442,33 @@ table.hsn tr.hsn-total td {
   font-size: 10pt;
 }
 
-/* the uploaded signature sits between the two lines */
+/* the seal and signature sit between the two lines; seal underneath, signature over it */
 .sign-slot {
+  position: relative;
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 11mm;
+  min-height: 12mm;
   padding: 0.5mm 0;
 }
 
-.sign-slot img {
-  max-height: 13mm;
+.sign-slot img.seal-img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  height: 10.5mm;
+  width: 10.5mm;
+  object-fit: contain;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.sign-slot img.signature-img {
+  position: relative;
+  z-index: 2;
+  max-height: 12mm;
   max-width: 85%;
   object-fit: contain;
 }

@@ -383,6 +383,7 @@ function MonthExport({
               items={inv.items}
               calc={calcInvoice(inv.items, inv.taxMode)}
               signature={inv.showSignature === false ? null : seller.signature ?? null}
+              seal={inv.showSeal === false ? null : seller.seal ?? null}
             />
           </div>
         ))}

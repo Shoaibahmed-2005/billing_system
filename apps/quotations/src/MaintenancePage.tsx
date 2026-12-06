@@ -13,6 +13,7 @@ import {
   type Amc,
   type AmcStatus,
 } from '@naveen/shared/amc'
+import { accessToken } from '@naveen/shared/auth'
 import { DEFAULT_REMINDERS, type ReminderPhone, type ReminderSettings } from '@naveen/shared/reminders'
 import type { Company, Product } from '@naveen/shared/types'
 import {
@@ -79,9 +80,23 @@ export default function MaintenancePage({
    * than opening the contract and typing two dates — and typing them is
    * where a year becomes eleven months by accident.
    */
+  const notifyRenewed = async (id: string) => {
+    try {
+      const token = await accessToken()
+      if (!token) return
+      await fetch(`/api/remind?renewed=${encodeURIComponent(id)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+    } catch {
+      // Renewal is already saved; don't block the screen if the message couldn't go out.
+    }
+  }
+
   const renew = async (a: Amc) => {
-    await saveAmc(renewed(a))
+    const next = renewed(a)
+    await saveAmc(next)
     await reload()
+    void notifyRenewed(next.id)
   }
 
   const reload = async () => {

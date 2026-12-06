@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 /* ---------------------------------------------------------------- button */
@@ -93,6 +93,211 @@ export function Select({
     <select {...rest} className={`${inputBase} cursor-pointer appearance-none pr-9 ${className}`}>
       {children}
     </select>
+  )
+}
+
+export interface SearchSelectOption {
+  value: string
+  label: string
+}
+
+/**
+ * A dropdown that keeps the full pick-list behaviour while letting the user
+ * type any substring to filter options (instead of native `<select>`'s
+ * single-letter jump).
+ */
+export function SearchSelect({
+  value,
+  onChange,
+  options,
+  placeholder = 'Select…',
+  searchPlaceholder = 'Search…',
+  emptyText = 'No matches',
+  allowClear = true,
+  className = '',
+}: {
+  value: string
+  onChange: (value: string) => void
+  options: SearchSelectOption[]
+  placeholder?: string
+  searchPlaceholder?: string
+  emptyText?: string
+  allowClear?: boolean
+  className?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [highlight, setHighlight] = useState(0)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+
+  const selected = useMemo(() => options.find((o) => o.value === value), [options, value])
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return options
+    return options.filter((o) => o.label.toLowerCase().includes(q))
+  }, [options, query])
+
+  useEffect(() => {
+    if (!open) return
+    setQuery('')
+    setHighlight(0)
+    const id = requestAnimationFrame(() => searchRef.current?.focus())
+    const onOutside = (e: MouseEvent | TouchEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onOutside)
+    document.addEventListener('touchstart', onOutside)
+    return () => {
+      cancelAnimationFrame(id)
+      document.removeEventListener('mousedown', onOutside)
+      document.removeEventListener('touchstart', onOutside)
+    }
+  }, [open])
+
+  useEffect(() => {
+    setHighlight((h) => (filtered.length === 0 ? 0 : Math.min(h, filtered.length - 1)))
+  }, [filtered.length])
+
+  const pick = (next: string) => {
+    onChange(next)
+    setOpen(false)
+  }
+
+  const onSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      setOpen(false)
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setHighlight((h) => (filtered.length ? (h + 1) % filtered.length : 0))
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setHighlight((h) => (filtered.length ? (h - 1 + filtered.length) % filtered.length : 0))
+    } else if (e.key === 'Enter' && filtered[highlight]) {
+      e.preventDefault()
+      pick(filtered[highlight].value)
+    }
+  }
+
+  return (
+    <div ref={rootRef} className={`relative w-full min-w-0 ${className}`}>
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className={`${inputBase} flex cursor-pointer items-center justify-between gap-2 text-left`}
+      >
+        <span className={`truncate ${selected ? 'text-ink' : 'text-muted/60'}`}>
+          {selected ? selected.label : placeholder}
+        </span>
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 20 20"
+          fill="none"
+          className={`shrink-0 text-muted transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
+          aria-hidden="true"
+        >
+          <path
+            d="M5 7.5L10 12.5L15 7.5"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+
+      {open ? (
+        <div
+          role="listbox"
+          className="absolute left-0 right-0 top-full z-40 mt-1.5 overflow-hidden rounded-xl2 border border-line bg-card shadow-[0_14px_34px_-12px_rgba(30,21,16,0.35)]"
+        >
+          <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              className="shrink-0 text-muted"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" />
+              <path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+            <input
+              ref={searchRef}
+              type="text"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setHighlight(0)
+              }}
+              onKeyDown={onSearchKeyDown}
+              placeholder={searchPlaceholder}
+              className="w-full min-w-0 bg-transparent text-[13.5px] text-ink outline-none placeholder:text-muted/60"
+            />
+            {query ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  setQuery('')
+                  searchRef.current?.focus()
+                }}
+                className="shrink-0 rounded px-1 text-[13px] font-bold text-muted hover:text-ink"
+              >
+                ×
+              </button>
+            ) : null}
+          </div>
+
+          <div className="max-h-60 overflow-y-auto p-1">
+            {allowClear && value && !query.trim() ? (
+              <button
+                type="button"
+                onClick={() => pick('')}
+                className="w-full rounded-lg px-3 py-2 text-left text-[13px] text-muted transition-colors hover:bg-bone-2 hover:text-ink"
+              >
+                {placeholder}
+              </button>
+            ) : null}
+            {filtered.length === 0 ? (
+              <div className="px-3 py-4 text-center text-[13px] text-muted">{emptyText}</div>
+            ) : (
+              filtered.map((opt, idx) => {
+                const isSelected = opt.value === value
+                const isHighlighted = idx === highlight
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onMouseEnter={() => setHighlight(idx)}
+                    onClick={() => pick(opt.value)}
+                    className={`w-full rounded-lg px-3 py-2 text-left text-[13.5px] transition-colors ${
+                      isSelected
+                        ? 'bg-espresso font-semibold text-bone'
+                        : isHighlighted
+                          ? 'bg-bone-2 text-ink'
+                          : 'text-ink hover:bg-bone-2'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                )
+              })
+            )}
+          </div>
+        </div>
+      ) : null}
+    </div>
   )
 }
 

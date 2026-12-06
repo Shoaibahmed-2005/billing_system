@@ -73,3 +73,18 @@ export const signOut = async (): Promise<void> => {
   if (!authEnabled) return
   await supabase().auth.signOut()
 }
+
+/**
+ * The signed-in session's token, for the one case where the browser has to
+ * prove who it is to something other than Supabase: the reminder endpoint,
+ * which sends a WhatsApp message and so cannot be left open to anyone who
+ * finds the address.
+ *
+ * Empty when nobody is signed in, or when the app is running on browser
+ * storage with no Supabase behind it.
+ */
+export const accessToken = async (): Promise<string> => {
+  if (!authEnabled) return ''
+  const { data } = await supabase().auth.getSession()
+  return data.session?.access_token ?? ''
+}

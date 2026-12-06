@@ -29,6 +29,7 @@ export default function InvoicesPage({
     items: InvoiceItem[]
     taxMode: TaxMode
     showSignature: boolean
+    showSeal: boolean
   }) => void
 }) {
   const [confirmId, setConfirmId] = useState<string | null>(null)
@@ -92,6 +93,7 @@ export default function InvoicesPage({
                   items: inv.items,
                   taxMode: inv.taxMode,
                   showSignature: inv.showSignature ?? true,
+                  showSeal: inv.showSeal ?? true,
                 })
               }
             >

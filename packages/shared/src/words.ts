@@ -64,7 +64,7 @@ export const rupeesInWords = (value: number): string => {
   const rupees = Math.floor(Math.abs(value))
   const paise = Math.round((Math.abs(value) - rupees) * 100)
   let out = `Rs. ${numberToWords(rupees)}`
-  if (paise > 0) out += ` and Paise ${numberToWords(paise)}`
+  if (paise > 0) out += ` and ${numberToWords(paise)} Paise`
   return `${out} Only`
 }
 
@@ -73,6 +73,6 @@ export const taxInWords = (value: number): string => {
   const rupees = Math.floor(Math.abs(value))
   const paise = Math.round((Math.abs(value) - rupees) * 100)
   let out = numberToWords(rupees)
-  if (paise > 0) out += ` and Paise ${numberToWords(paise)}`
+  if (paise > 0) out += ` and ${numberToWords(paise)} Paise`
   return `${out} Only`
 }

@@ -32,6 +32,7 @@ interface PrintPayload {
   items: InvoiceItem[]
   taxMode: TaxMode
   showSignature: boolean
+  showSeal: boolean
 }
 
 type DraftMode = 'new' | 'edit' | 'repeat'
@@ -292,6 +293,7 @@ export default function App() {
               items={printPayload.items}
               calc={calcInvoice(printPayload.items, printPayload.taxMode)}
               signature={printPayload.showSignature ? seller.signature ?? null : null}
+              seal={printPayload.showSeal ? seller.seal ?? null : null}
             />
           ) : null}
         </div>,

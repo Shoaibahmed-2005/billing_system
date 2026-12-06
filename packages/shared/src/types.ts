@@ -46,6 +46,8 @@ export interface InvoiceMeta {
   despatchThrough: string
   destination: string
   termsOfDelivery: string
+  /** optional instructions/notes typed below the goods list */
+  note?: string
 }
 
 export interface Invoice {
@@ -57,6 +59,8 @@ export interface Invoice {
   taxModeAuto: boolean
   /** false when they intend to sign the printed sheet by hand */
   showSignature?: boolean
+  /** false when they intend to stamp the printed sheet by hand */
+  showSeal?: boolean
   createdAt: string
   /** cached for the history list — recomputed on open */
   grandTotal: number
@@ -73,4 +77,6 @@ export interface Seller {
   declaration: string[]
   /** data URL or bundled asset for the authorised signature; '' prints none */
   signature?: string
+  /** data URL or bundled asset for the company seal; '' prints none */
+  seal?: string
 }

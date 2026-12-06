@@ -130,6 +130,26 @@ const TEMPLATE = 'maintenance_renewal_due'
 */
 const LANG = process.env.WHATSAPP_TEMPLATE_LANG ?? 'en'
 
+/**
+ * The other message: one line to say a renewal has gone through.
+ *
+ * Sent once, when somebody presses Renew, and never again — the contract
+ * is then a year away, so the daily run has nothing to say about it until
+ * a week before the new date. It exists because pressing Renew on a screen
+ * is a quiet thing, and the people who were told the contract was running
+ * out are not necessarily the person who renewed it.
+ */
+const TEMPLATE_RENEWED = 'maintenance_renewed'
+
+const TEMPLATE_RENEWED_BODY = [
+  'Maintenance renewed.',
+  '',
+  'Company: {{1}}',
+  'Machine: {{2}}',
+  'Covered from: {{3}}',
+  'Next due: {{4}}',
+].join('\n')
+
 /** The body, kept here so the template and the sender cannot disagree. */
 const TEMPLATE_BODY = [
   'Maintenance renewal — {{1}}.',
@@ -160,29 +180,26 @@ export const countdown = (left: number | null): string => {
   return `${left} days left`
 }
 
-const send = async (to: string, row: AmcRow, today: Date): Promise<string | null> => {
+const machineOf = (row: AmcRow) => [row.equipment, row.serial_no].filter(Boolean).join(' · ')
+
+/** One way out to WhatsApp, whichever of the two messages is going. */
+const sendTemplate = async (
+  to: string,
+  template: string,
+  values: string[],
+): Promise<string | null> => {
   const number = whatsappNumber(to)
   if (!number) return 'not a number this can send to'
 
-  const machine = [row.equipment, row.serial_no].filter(Boolean).join(' · ')
   const body = {
     messaging_product: 'whatsapp',
     to: number,
     type: 'template',
     template: {
-      name: TEMPLATE,
+      name: template,
       language: { code: LANG },
       components: [
-        {
-          type: 'body',
-          parameters: [
-            { type: 'text', text: field(countdown(daysLeft(row.end_date, today))) },
-            { type: 'text', text: field(row.company_name) },
-            { type: 'text', text: field(machine) },
-            { type: 'text', text: field(row.start_date) },
-            { type: 'text', text: field(row.end_date) },
-          ],
-        },
+        { type: 'body', parameters: values.map((v) => ({ type: 'text', text: field(v) })) },
       ],
     },
   }
@@ -201,6 +218,31 @@ const send = async (to: string, row: AmcRow, today: Date): Promise<string | null
   if (r.ok) return null
   const said = await r.json().catch(() => ({}))
   return said?.error?.message ?? `http ${r.status}`
+}
+
+const sendReminder = (to: string, row: AmcRow, today: Date) =>
+  sendTemplate(to, TEMPLATE, [
+    countdown(daysLeft(row.end_date, today)),
+    row.company_name,
+    machineOf(row),
+    row.start_date,
+    row.end_date,
+  ])
+
+const sendRenewed = (to: string, row: AmcRow) =>
+  sendTemplate(to, TEMPLATE_RENEWED, [
+    row.company_name,
+    machineOf(row),
+    row.start_date,
+    row.end_date,
+  ])
+
+/** Everyone on the reminder list, read fresh from the settings row. */
+const reminderPhones = async (): Promise<Phone[]> => {
+  const r = await fetch(api('settings?key=eq.reminders&select=value'), { headers: headers() })
+  if (!r.ok) return []
+  const rows = await r.json()
+  return rows[0]?.value?.phones ?? []
 }
 
 /**
@@ -234,15 +276,74 @@ type Res = {
   json: (body: unknown) => void
 }
 
+/**
+ * Is this caller someone signed into the site?
+ *
+ * The renewal message is sent from the browser, by whoever pressed the
+ * button, and a browser cannot be trusted with the WhatsApp token — so it
+ * sends the Supabase session it already has and the server asks Supabase
+ * whether that session is real. Anyone who can sign in can already read and
+ * change every contract, so being able to send this message tells them
+ * nothing new and costs the firm one message.
+ *
+ * The contract itself is then read from the database by id. Nothing the
+ * browser says about the company, the machine or the dates is used, so a
+ * forged request cannot put words into a message.
+ */
+const signedIn = async (token: string | undefined): Promise<boolean> => {
+  const key = process.env.VITE_SUPABASE_ANON_KEY ?? process.env.SUPABASE_SERVICE_KEY
+  if (!token || !key) return false
+  const r = await fetch(`${supabaseUrl()}/auth/v1/user`, {
+    headers: { apikey: key, Authorization: `Bearer ${token}` },
+  })
+  if (!r.ok) return false
+  const who = await r.json().catch(() => null)
+  return Boolean(who?.id)
+}
+
 export default async function handler(req: Req, res: Res): Promise<void> {
+  const given = req.headers.authorization
+  const bearer = typeof given === 'string' ? given.replace(/^Bearer\s+/i, '') : ''
+
+  /*
+    "A renewal went through, tell everybody." Its own door, because the
+    caller is a person at the counter rather than the scheduler, and so it
+    is let in by a Supabase session instead of the scheduler's secret.
+  */
+  const renewed = /[?&]renewed=([\w-]+)/.exec(req.url ?? '')?.[1]
+  if (renewed) {
+    if (!(await signedIn(bearer))) {
+      res.status(401).json({ error: 'not signed in' })
+      return
+    }
+    const r = await fetch(api(`amcs?id=eq.${encodeURIComponent(renewed)}&select=*`), {
+      headers: headers(),
+    })
+    const rows = r.ok ? ((await r.json()) as AmcRow[]) : []
+    if (!rows.length) {
+      res.status(404).json({ error: 'no such contract' })
+      return
+    }
+
+    const phones = await reminderPhones()
+    let sent = 0
+    const trouble: string[] = []
+    for (const p of phones) {
+      const bad = await sendRenewed(p.phone, rows[0])
+      if (bad) trouble.push(`${p.name || p.phone}: ${bad}`)
+      else sent++
+    }
+    res.status(200).json({ sent, numbers: phones.length, trouble })
+    return
+  }
+
   /*
     Vercel sends the scheduler's secret as a bearer token. Without this
     anyone who guessed the path could make the firm's phone buzz, and worse,
     could burn through the message allowance.
   */
   const secret = process.env.CRON_SECRET
-  const given = req.headers.authorization
-  if (secret && given !== `Bearer ${secret}`) {
+  if (secret && bearer !== secret) {
     res.status(401).json({ error: 'not for you' })
     return
   }
@@ -301,6 +402,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       return
     }
     const lang = /[?&]lang=([\w_]+)/.exec(req.url ?? '')?.[1] ?? LANG
+    const which = /[?&]which=renewed(&|$)/.test(req.url ?? '')
     const r = await fetch(`https://graph.facebook.com/v21.0/${waba}/message_templates`, {
       method: 'POST',
       headers: {
@@ -308,7 +410,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        name: TEMPLATE,
+        name: which ? TEMPLATE_RENEWED : TEMPLATE,
         language: lang,
         category: 'UTILITY',
         // twelve hours: a reminder sent at nine is still worth reading at six
@@ -316,16 +418,23 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         components: [
           {
             type: 'BODY',
-            text: TEMPLATE_BODY,
+            text: which ? TEMPLATE_RENEWED_BODY : TEMPLATE_BODY,
             example: {
               body_text: [
-                [
-                  '3 days left',
-                  'Delta Pneumatics Pvt Ltd',
-                  'Hi-Tech 15HP Screw Air Compressor',
-                  '27.11.2026',
-                  '26.11.2027',
-                ],
+                which
+                  ? [
+                      'Delta Pneumatics Pvt Ltd',
+                      'Hi-Tech 15HP Screw Air Compressor',
+                      '27.11.2027',
+                      '26.11.2028',
+                    ]
+                  : [
+                      '3 days left',
+                      'Delta Pneumatics Pvt Ltd',
+                      'Hi-Tech 15HP Screw Air Compressor',
+                      '27.11.2026',
+                      '26.11.2027',
+                    ],
               ],
             },
           },
@@ -397,7 +506,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   for (const row of due) {
     let any = false
     for (const p of phones) {
-      const bad = await send(p.phone, row, today)
+      const bad = await sendReminder(p.phone, row, today)
       if (bad) trouble.push(`${row.company_name} → ${p.name || p.phone}: ${bad}`)
       else {
         sent++

@@ -17,6 +17,11 @@ interface Props {
    * the sheet by hand after printing.
    */
   signature?: string | null
+  /**
+   * The company seal to print beneath the signature. Left out when they would
+   * rather stamp the sheet by hand after printing.
+   */
+  seal?: string | null
   /** turns the Quantity / Rate / Amount cells into inputs for bargaining */
   editable?: boolean
   onPatchItem?: (lineId: string, patch: Partial<InvoiceItem>) => void
@@ -24,6 +29,8 @@ interface Props {
   onBeginTotalEdit?: () => void
   /** a figure typed onto the Sub Total or Total line */
   onSetTotal?: (target: number, which: 'sub' | 'grand') => void
+  /** called when the manual note below the goods list is edited */
+  onChangeNote?: (note: string) => void
 }
 
 /**
@@ -43,10 +50,12 @@ export default function InvoiceDocument({
   calc,
   className = '',
   signature = null,
+  seal = null,
   editable = false,
   onPatchItem,
   onBeginTotalEdit,
   onSetTotal,
+  onChangeNote,
 }: Props) {
   const intra = calc.taxMode === 'intra'
 
@@ -293,7 +302,23 @@ export default function InvoiceDocument({
             <tbody>
               <tr className="filler">
                 <td className="c-sl" />
-                <td className="c-desc" />
+                <td className="c-desc">
+                  {editable ? (
+                    <div className="desc-note">
+                      <textarea
+                        rows={2}
+                        value={meta.note ?? ''}
+                        onChange={(e) => onChangeNote?.(e.target.value)}
+                        placeholder="Type note or instructions…"
+                        className="inv-in inv-note"
+                      />
+                    </div>
+                  ) : meta.note?.trim() ? (
+                    <div className="desc-note">
+                      <div className="desc-note-text">{meta.note}</div>
+                    </div>
+                  ) : null}
+                </td>
                 <td className="c-hsn" />
                 <td className="c-qty" />
                 <td className="c-rate" />
@@ -513,7 +538,8 @@ export default function InvoiceDocument({
           <div className="sign">
             <div className="for-name">for {toTitle(seller.name)}</div>
             <div className="sign-slot">
-              {signature ? <img src={signature} alt="" /> : null}
+              {seal ? <img className="seal-img" src={seal} alt="" /> : null}
+              {signature ? <img className="signature-img" src={signature} alt="" /> : null}
             </div>
             <div className="signatory">Authorised Signatory</div>
           </div>

@@ -18,7 +18,7 @@ import ProductForm from '../components/ProductForm'
 import LineForm from '../components/LineForm'
 import InvoiceDocument from '../components/InvoiceDocument'
 import CompanyForm from '../components/CompanyForm'
-import { Button, Card, CardHead, Field, Input, Modal, Pill, Select } from '@naveen/shared/ui'
+import { Button, Card, CardHead, Field, Input, Modal, Pill, SearchSelect } from '@naveen/shared/ui'
 
 const emptyMeta = (invoiceNo = ''): InvoiceMeta => ({
   invoiceNo,
@@ -70,6 +70,7 @@ export default function BillingPage({
     items: InvoiceItem[]
     taxMode: TaxMode
     showSignature: boolean
+    showSeal: boolean
   }) => void
 }) {
   // A new or repeated bill opens with the next number already filled in; an
@@ -93,6 +94,7 @@ export default function BillingPage({
   const [preview, setPreview] = useState(false)
   const [addProduct, setAddProduct] = useState(false)
   const [showSignature, setShowSignature] = useState(draft?.showSignature ?? true)
+  const [showSeal, setShowSeal] = useState(draft?.showSeal ?? true)
   const [flash, setFlash] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null)
   /*
     What the counter just tapped. On a phone the bill lines are far below the
@@ -215,6 +217,7 @@ export default function BillingPage({
     taxMode,
     taxModeAuto: override === null,
     showSignature,
+    showSeal,
     createdAt: draft?.createdAt ?? new Date().toISOString(),
     grandTotal: calc.grandTotal,
   })
@@ -242,7 +245,7 @@ export default function BillingPage({
     await saveInvoice(inv)
     onSaved(inv)
     say('ok', `Invoice ${inv.meta.invoiceNo} saved.`)
-    if (thenPrint) onPrint({ meta, buyer, items, taxMode, showSignature })
+    if (thenPrint) onPrint({ meta, buyer, items, taxMode, showSignature, showSeal })
     return null
   }
 
@@ -316,22 +319,22 @@ export default function BillingPage({
               <div className="space-y-4">
                 <Field label="Bill to (Consignee)">
                   <div className="flex gap-2">
-                    <Select
+                    <SearchSelect
                       value={buyerId}
-                      onChange={(e) => {
-                        setBuyerId(e.target.value)
+                      onChange={(id) => {
+                        setBuyerId(id)
                         setOverride(null)
                       }}
-                    >
-                      <option value="">Select a company…</option>
-                      {companies
+                      options={companies
                         .filter((c) => c.active)
-                        .map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} — {c.state}
-                          </option>
-                        ))}
-                    </Select>
+                        .map((c) => ({
+                          value: c.id,
+                          label: `${c.name} — ${c.state}`,
+                        }))}
+                      placeholder="Select a company…"
+                      searchPlaceholder="Search company…"
+                      emptyText="No matching company"
+                    />
                     <Button variant="outline" size="md" onClick={() => setAddCompany(true)}>
                       + New
                     </Button>
@@ -841,6 +844,7 @@ export default function BillingPage({
                     items={items}
                     calc={calc}
                     signature={showSignature ? seller.signature ?? null : null}
+                    seal={showSeal ? seller.seal ?? null : null}
                     className="inv-screen"
                   />
                 </div>
@@ -864,8 +868,13 @@ export default function BillingPage({
           hasSignature={Boolean(seller.signature)}
           showSignature={showSignature}
           onToggleSignature={() => setShowSignature((v) => !v)}
+          seal={showSeal ? seller.seal ?? null : null}
+          hasSeal={Boolean(seller.seal)}
+          showSeal={showSeal}
+          onToggleSeal={() => setShowSeal((v) => !v)}
           onBeginTotalEdit={beginTotalEdit}
           onSetTotal={setTotal}
+          onChangeNote={(note) => setMeta((m) => ({ ...m, note }))}
           onClose={() => setPreview(false)}
           onSave={() => save(false)}
           onPrint={() => save(true)}
@@ -983,8 +992,13 @@ function PreviewOverlay({
   hasSignature,
   showSignature,
   onToggleSignature,
+  seal,
+  hasSeal,
+  showSeal,
+  onToggleSeal,
   onBeginTotalEdit,
   onSetTotal,
+  onChangeNote,
   onClose,
   onSave,
   onPrint,
@@ -1000,8 +1014,13 @@ function PreviewOverlay({
   hasSignature: boolean
   showSignature: boolean
   onToggleSignature: () => void
+  seal: string | null
+  hasSeal: boolean
+  showSeal: boolean
+  onToggleSeal: () => void
   onBeginTotalEdit: () => void
   onSetTotal: (target: number, which: 'sub' | 'grand') => void
+  onChangeNote: (note: string) => void
   onClose: () => void
   /** records the bill; resolves to null, or to why it could not */
   onSave: () => Promise<string | null>
@@ -1194,9 +1213,11 @@ function PreviewOverlay({
               calc={calc}
               editable
               signature={signature}
+              seal={seal}
               onPatchItem={onPatchItem}
               onBeginTotalEdit={onBeginTotalEdit}
               onSetTotal={onSetTotal}
+              onChangeNote={onChangeNote}
               className="inv-screen anim-rise"
             />
           </div>
@@ -1246,8 +1267,26 @@ function PreviewOverlay({
             </div>
           </div>
 
-          {hasSignature ? (
+          {hasSeal ? (
             <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-xl2 border border-line bg-bone px-4 py-3">
+              <input
+                type="checkbox"
+                checked={showSeal}
+                onChange={onToggleSeal}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[#b4713a]"
+              />
+              <span className="text-[12.5px] leading-snug text-ink-2">
+                <b className="font-semibold text-ink">Print the seal</b>
+                <br />
+                Turn it off to leave the space blank and stamp the sheet by hand.
+              </span>
+            </label>
+          ) : null}
+
+          {hasSignature ? (
+            <label
+              className={`${hasSeal ? 'mt-3' : 'mt-6'} flex cursor-pointer items-start gap-3 rounded-xl2 border border-line bg-bone px-4 py-3`}
+            >
               <input
                 type="checkbox"
                 checked={showSignature}
@@ -1320,6 +1359,7 @@ function PreviewOverlay({
           items={items}
           calc={calc}
           signature={signature}
+          seal={seal}
         />
       </div>
     </div>,

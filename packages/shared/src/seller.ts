@@ -1,4 +1,5 @@
 import signatureAsset from './assets/signature.png'
+import sealAsset from './assets/seal.png'
 import type { Seller } from './types'
 
 /**
@@ -40,6 +41,7 @@ export const SELLER: Seller = {
     'all particulars are true and correct.',
   ],
   signature: signatureAsset,
+  seal: sealAsset,
 }
 
 /** Home state of the seller. Buyers here get CGST+SGST; everyone else gets IGST. */
