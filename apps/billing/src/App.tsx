@@ -47,6 +47,8 @@ const asRepeat = (inv: Invoice): Invoice => ({
   ...inv,
   id: newId('inv'),
   createdAt: new Date().toISOString(),
+  showSignature: true,
+  showSeal: true,
   meta: { ...inv.meta, invoiceNo: '', dated: todayDotted() },
   items: inv.items.map((i) => ({ ...i, lineId: newId('l') })),
 })

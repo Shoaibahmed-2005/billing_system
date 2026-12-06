@@ -117,7 +117,7 @@ const fromCompany = (c: Company): CompanyRow => ({
   key, read back as true: the signature prints, which is what they did
   before.
 */
-type StoredMeta = Invoice['meta'] & { showSignature?: boolean }
+type StoredMeta = Invoice['meta'] & { showSignature?: boolean; showSeal?: boolean }
 
 type InvoiceRow = {
   id: string
@@ -132,7 +132,7 @@ type InvoiceRow = {
 }
 
 const toInvoice = (r: InvoiceRow): Invoice => {
-  const { showSignature, ...meta } = r.meta
+  const { showSignature, showSeal, ...meta } = r.meta
   return {
     id: r.id,
     meta,
@@ -142,6 +142,7 @@ const toInvoice = (r: InvoiceRow): Invoice => {
     taxModeAuto: r.tax_mode_auto,
     // absent on every bill written before this, and those did print it
     showSignature: showSignature !== false,
+    showSeal: showSeal !== false,
     grandTotal: Number(r.grand_total),
     createdAt: r.created_at,
   }
@@ -150,7 +151,11 @@ const toInvoice = (r: InvoiceRow): Invoice => {
 const fromInvoice = (i: Invoice): InvoiceRow => ({
   id: i.id,
   invoice_no: i.meta.invoiceNo,
-  meta: { ...i.meta, showSignature: i.showSignature !== false },
+  meta: {
+    ...i.meta,
+    showSignature: i.showSignature !== false,
+    showSeal: i.showSeal !== false,
+  },
   buyer: i.buyer,
   items: i.items,
   tax_mode: i.taxMode,

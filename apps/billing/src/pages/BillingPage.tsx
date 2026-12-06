@@ -393,6 +393,33 @@ export default function BillingPage({
                       : 'Select a company to set the tax type.'}
                   </p>
                 </div>
+
+                {seller.seal || seller.signature ? (
+                  <div className="flex flex-wrap gap-2.5">
+                    {seller.seal ? (
+                      <label className="flex flex-1 cursor-pointer items-center gap-2.5 rounded-xl2 border border-line bg-bone px-3.5 py-2.5 text-[12.5px] font-semibold text-ink">
+                        <input
+                          type="checkbox"
+                          checked={showSeal}
+                          onChange={() => setShowSeal((v) => !v)}
+                          className="h-4 w-4 shrink-0 accent-[#b4713a]"
+                        />
+                        Print the seal
+                      </label>
+                    ) : null}
+                    {seller.signature ? (
+                      <label className="flex flex-1 cursor-pointer items-center gap-2.5 rounded-xl2 border border-line bg-bone px-3.5 py-2.5 text-[12.5px] font-semibold text-ink">
+                        <input
+                          type="checkbox"
+                          checked={showSignature}
+                          onChange={() => setShowSignature((v) => !v)}
+                          className="h-4 w-4 shrink-0 accent-[#b4713a]"
+                        />
+                        Print the signature
+                      </label>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
 
               <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
