@@ -608,19 +608,29 @@ function ContractForm({
             </Select>
           </Field>
 
-          <Field label="Machine from the catalogue" className="sm:col-span-2">
+          <Field label="Add machine / product from catalogue" hint="Pick one or more products — each selection adds to the list below." className="sm:col-span-2">
             <Select
-              value={a.productId ?? ''}
+              value=""
               onChange={(e) => {
-                const p = products.find((x) => x.id === e.target.value) ?? null
-                setA((x) => ({
-                  ...x,
-                  productId: p?.id ?? null,
-                  equipment: p?.name ?? x.equipment,
-                }))
+                const p = products.find((x) => x.id === e.target.value)
+                if (!p) return
+                setA((x) => {
+                  const parts = x.equipment
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean)
+                  if (!parts.some((s) => s.toLowerCase() === p.name.trim().toLowerCase())) {
+                    parts.push(p.name.trim())
+                  }
+                  return {
+                    ...x,
+                    productId: x.productId ?? p.id,
+                    equipment: parts.join(', '),
+                  }
+                })
               }}
             >
-              <option value="">Pick one, or just type it below…</option>
+              <option value="">Add a product from the catalogue…</option>
               {products
                 .filter((p) => p.active)
                 .map((p) => (
@@ -631,8 +641,12 @@ function ContractForm({
             </Select>
           </Field>
 
-          <Field label="Machine, as it should read" className="sm:col-span-2">
-            <Input value={a.equipment} onChange={(e) => set('equipment', e.target.value)} />
+          <Field label="Machines / products, as they should read" className="sm:col-span-2">
+            <Input
+              value={a.equipment}
+              onChange={(e) => set('equipment', e.target.value)}
+              placeholder="e.g. Air Compressor, Oil Filter"
+            />
           </Field>
 
           <Field label="Serial / machine no">

@@ -126,7 +126,7 @@ export default function SavedPage({
                   ) : (
                     <>
                       <Button size="sm" variant="outline" onClick={() => onOpen(x)}>
-                        Open
+                        Edit
                       </Button>
                       {/*
                         The year of maintenance runs from the quotation's own

@@ -13,6 +13,7 @@ import {
   listProducts,
   listQuotations,
   newId,
+  saveProduct,
   saveQuotation,
 } from '@naveen/shared/store'
 import { getSeller } from '@naveen/shared/store'
@@ -35,7 +36,8 @@ import { documentsToPdfBlob } from '@naveen/shared/billPdf'
 import { downloadBlob } from '@naveen/shared/pdf'
 import { money, todayDotted } from '@naveen/shared/format'
 import SignIn from '@naveen/shared/SignIn'
-import { Button, Card, CardHead, Field, Input, Select } from '@naveen/shared/ui'
+import { Button, Card, CardHead, Field, Input, Modal, Select } from '@naveen/shared/ui'
+import { UNITS } from '@naveen/shared/units'
 import QuotationDocument from './components/QuotationDocument'
 import MaintenancePage from './MaintenancePage'
 import SavedPage from './SavedPage'
@@ -250,6 +252,7 @@ function Shell() {
             setEditing(q)
             setQuotations(await listQuotations())
           }}
+          onProductsChanged={async () => setProducts(await listProducts())}
           onNew={startNew}
         />
       ) : view === 'saved' ? (
@@ -331,6 +334,7 @@ function Desk({
   ready,
   initial,
   onSaved,
+  onProductsChanged,
   onNew,
 }: {
   seller: Seller
@@ -342,6 +346,7 @@ function Desk({
   /** the saved quotation being edited, or null for a blank one */
   initial: Quotation | null
   onSaved: (q: Quotation) => void | Promise<void>
+  onProductsChanged: () => void | Promise<void>
   onNew: () => void
 }) {
   const [template, setTemplate] = useState<QuoteTemplate>(initial?.meta.template ?? 'spares')
@@ -394,6 +399,7 @@ function Desk({
   const sheetWidthMm = template === 'machine' ? 178 : 164.7
   const [showSignature, setShowSignature] = useState(true)
   const [showSeal, setShowSeal] = useState(true)
+  const [addingProduct, setAddingProduct] = useState(false)
   const { box, scale, height } = useFitToWidth(sheet, sheetWidthMm)
 
   /*
@@ -674,7 +680,7 @@ function Desk({
           <Card>
             <CardHead
               title="Terms"
-              subtitle="Only the lines added here are printed. Add more with the + buttons by the sheet."
+              subtitle="Only the lines added here are printed."
             />
             <div className="space-y-2.5 px-4 py-4 sm:px-5">
               {meta.terms.length === 0 ? (
@@ -695,6 +701,7 @@ function Desk({
                     <Input
                       value={t.label}
                       onChange={(e) => patchTerm(t.id, { label: e.target.value })}
+                      placeholder="Term"
                       aria-label="Terms line name"
                     />
                   </div>
@@ -702,6 +709,7 @@ function Desk({
                     <Input
                       value={t.value}
                       onChange={(e) => patchTerm(t.id, { value: e.target.value })}
+                      placeholder="Condition / details"
                       aria-label={t.label}
                     />
                   </div>
@@ -714,6 +722,31 @@ function Desk({
                   </button>
                 </div>
               ))}
+
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-line pt-3">
+                <span className="mr-1 text-[11px] font-bold uppercase tracking-[0.09em] text-muted">
+                  Add a terms line
+                </span>
+                {TERM_LABELS[template]
+                  .filter((l) => !meta.terms.some((t) => t.label === l))
+                  .map((l) => (
+                    <button
+                      key={l}
+                      type="button"
+                      onClick={() => addTerm(l)}
+                      className="rounded-full border border-line-2 bg-card px-3 py-1 text-[12px] font-semibold text-ink transition-colors hover:border-copper hover:text-copper"
+                    >
+                      + {l}
+                    </button>
+                  ))}
+                <button
+                  type="button"
+                  onClick={() => addTerm('')}
+                  className="rounded-full border border-dashed border-line-2 bg-card px-3 py-1 text-[12px] font-semibold text-muted transition-colors hover:border-copper hover:text-copper"
+                >
+                  + Something else
+                </button>
+              </div>
             </div>
           </Card>
 
@@ -735,14 +768,23 @@ function Desk({
               />
               <div className="mt-2.5 flex flex-wrap gap-1.5">
                 <button
+                  type="button"
                   onClick={addBlankLine}
                   className="rounded-full border border-dashed border-line-2 bg-card px-3 py-1.5 text-[12px] font-semibold text-muted transition-colors hover:border-copper hover:text-copper"
                 >
                   + Blank line
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setAddingProduct(true)}
+                  className="rounded-full border border-copper/40 bg-copper/8 px-3 py-1.5 text-[12px] font-semibold text-copper transition-colors hover:bg-copper hover:text-bone"
+                >
+                  + New product
+                </button>
                 {shown.map((p) => (
                   <button
                     key={p.id}
+                    type="button"
                     onClick={() => addProduct(p)}
                     className="rounded-full border border-line bg-card px-3 py-1.5 text-[12px] text-ink transition-colors hover:border-copper hover:text-copper"
                   >
@@ -754,33 +796,64 @@ function Desk({
               <div className="mt-4 space-y-2.5">
                 {items.map((i) => (
                   <div key={i.lineId} className="rounded-xl2 border border-line bg-bone/40 p-2.5">
-                    <Input
-                      value={i.description}
-                      onChange={(e) => patch(i.lineId, { description: e.target.value })}
-                    />
-                    <div className="mt-2 grid grid-cols-4 gap-2">
+                    <label className="block">
+                      <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.08em] text-muted">
+                        Product / description
+                      </span>
                       <Input
-                        value={i.hsn}
-                        onChange={(e) => patch(i.lineId, { hsn: e.target.value })}
-                        aria-label="HSN"
+                        value={i.description}
+                        placeholder="e.g. Air / Oil Separator"
+                        onChange={(e) => patch(i.lineId, { description: e.target.value })}
                       />
-                      <Input
-                        value={i.unit}
-                        onChange={(e) => patch(i.lineId, { unit: e.target.value })}
-                        aria-label="Unit"
-                      />
-                      <Input
-                        value={String(i.qty)}
-                        onChange={(e) => patch(i.lineId, { qty: Number(e.target.value) || 0 })}
-                        aria-label="Qty"
-                      />
-                      <Input
-                        value={String(i.rate)}
-                        onChange={(e) => patch(i.lineId, { rate: Number(e.target.value) || 0 })}
-                        aria-label="Rate"
-                      />
+                    </label>
+                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      <label className="block">
+                        <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.08em] text-muted">
+                          HSN / SAC
+                        </span>
+                        <Input
+                          value={i.hsn}
+                          placeholder="e.g. 8414"
+                          onChange={(e) => patch(i.lineId, { hsn: e.target.value })}
+                          aria-label="HSN"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.08em] text-muted">
+                          Unit
+                        </span>
+                        <Input
+                          value={i.unit}
+                          placeholder="e.g. Nos"
+                          onChange={(e) => patch(i.lineId, { unit: e.target.value })}
+                          aria-label="Unit"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.08em] text-muted">
+                          Qty
+                        </span>
+                        <Input
+                          value={String(i.qty)}
+                          placeholder="1"
+                          onChange={(e) => patch(i.lineId, { qty: Number(e.target.value) || 0 })}
+                          aria-label="Qty"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.08em] text-muted">
+                          Unit price
+                        </span>
+                        <Input
+                          value={String(i.rate)}
+                          placeholder="0"
+                          onChange={(e) => patch(i.lineId, { rate: Number(e.target.value) || 0 })}
+                          aria-label="Rate"
+                        />
+                      </label>
                     </div>
                     <button
+                      type="button"
                       onClick={() => remove(i.lineId)}
                       className="mt-1.5 text-[12px] font-semibold text-muted hover:text-clay"
                     >
@@ -795,33 +868,6 @@ function Desk({
 
         {/* the sheet itself, at half size so a whole page fits on screen */}
         <div className="min-w-0">
-          {/*
-            The + buttons sit against the sheet rather than in the form,
-            because what they do is add a line to the sheet — press one and
-            it appears under TERMS & CONDITIONS, where you can see it.
-          */}
-          <div className="mb-3 flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[11px] font-bold uppercase tracking-[0.09em] text-muted">
-              Add a terms line
-            </span>
-            {TERM_LABELS[template]
-              .filter((l) => !meta.terms.some((t) => t.label === l))
-              .map((l) => (
-                <button
-                  key={l}
-                  onClick={() => addTerm(l)}
-                  className="rounded-full border border-line-2 bg-card px-3 py-1 text-[12px] font-semibold text-ink transition-colors hover:border-copper hover:text-copper"
-                >
-                  + {l}
-                </button>
-              ))}
-            <button
-              onClick={() => addTerm('')}
-              className="rounded-full border border-dashed border-line-2 bg-card px-3 py-1 text-[12px] font-semibold text-muted transition-colors hover:border-copper hover:text-copper"
-            >
-              + Something else
-            </button>
-          </div>
 
           {/*
             Beside the sheet for the same reason the term buttons are: what
@@ -924,7 +970,148 @@ function Desk({
           })}
         </div>
       ) : null}
+
+      {addingProduct ? (
+        <NewProductModal
+          existing={products}
+          onClose={() => setAddingProduct(false)}
+          onCreated={async (p) => {
+            await onProductsChanged()
+            addProduct(p)
+            setAddingProduct(false)
+          }}
+        />
+      ) : null}
     </div>
+  )
+}
+
+function NewProductModal({
+  existing,
+  onClose,
+  onCreated,
+}: {
+  existing: Product[]
+  onClose: () => void
+  onCreated: (p: Product) => void | Promise<void>
+}) {
+  const [name, setName] = useState('')
+  const [hsn, setHsn] = useState('')
+  const [unit, setUnit] = useState('Nos')
+  const [rate, setRate] = useState('')
+  const [gstRate, setGstRate] = useState('18')
+  const [kind, setKind] = useState<'goods' | 'service'>('goods')
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const submit = async () => {
+    const clean = name.trim()
+    if (!clean) {
+      setError('Enter the product name.')
+      return
+    }
+    const dup = existing.find((p) => p.name.trim().toLowerCase() === clean.toLowerCase())
+    if (dup) {
+      setError(`"${dup.name}" already exists in the catalogue.`)
+      return
+    }
+    setSaving(true)
+    setError('')
+    try {
+      const product: Product = {
+        id: newId('p'),
+        name: clean,
+        hsn: hsn.trim(),
+        unit,
+        per: unit === 'Ltrs' ? 'Ltr' : unit === 'Set' ? 'Set' : 'Each',
+        rate: Number(rate) || 0,
+        gstRate: Number(gstRate) || 0,
+        kind,
+        active: true,
+      }
+      await saveProduct(product)
+      await onCreated(product)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save product.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="New product"
+      subtitle="Saves to the shared catalogue so it appears on both Quotations and Billing."
+      width="max-w-lg"
+    >
+      <div className="space-y-4">
+        <Field label="Product name">
+          <Input
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value)
+              setError('')
+            }}
+            placeholder="e.g. Air / Oil Separator"
+          />
+        </Field>
+        <div className="grid grid-cols-2 gap-3.5">
+          <Field label="HSN / SAC">
+            <Input
+              value={hsn}
+              onChange={(e) => setHsn(e.target.value)}
+              placeholder="e.g. 8414"
+            />
+          </Field>
+          <Field label="Unit">
+            <Select value={unit} onChange={(e) => setUnit(e.target.value)}>
+              {UNITS.map((u) => (
+                <option key={u} value={u}>
+                  {u}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Default rate (Rs.)">
+            <Input
+              value={rate}
+              onChange={(e) => setRate(e.target.value)}
+              placeholder="0"
+              inputMode="decimal"
+            />
+          </Field>
+          <Field label="GST %">
+            <Select value={gstRate} onChange={(e) => setGstRate(e.target.value)}>
+              <option value="18">18%</option>
+              <option value="12">12%</option>
+              <option value="5">5%</option>
+              <option value="28">28%</option>
+              <option value="0">0%</option>
+            </Select>
+          </Field>
+          <Field label="Type" className="col-span-2">
+            <Select
+              value={kind}
+              onChange={(e) => setKind(e.target.value as 'goods' | 'service')}
+            >
+              <option value="goods">Goods</option>
+              <option value="service">Service</option>
+            </Select>
+          </Field>
+        </div>
+        {error ? <p className="text-[12.5px] font-semibold text-clay">{error}</p> : null}
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button onClick={() => void submit()} disabled={saving}>
+            {saving ? 'Saving…' : 'Save & add line'}
+          </Button>
+        </div>
+      </div>
+    </Modal>
   )
 }
 
