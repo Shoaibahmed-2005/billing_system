@@ -26,7 +26,7 @@ import {
 } from '@naveen/shared/store'
 import { whatsappNumber } from '@naveen/shared/pdf'
 import { money } from '@naveen/shared/format'
-import { Button, Card, Empty, Field, Input, Modal, Pill, SearchSelect, Select } from '@naveen/shared/ui'
+import { Button, Card, Empty, Field, Input, Modal, Pill, SearchSelect, Select, TextArea } from '@naveen/shared/ui'
 
 /**
  * Annual maintenance.
@@ -587,7 +587,7 @@ function ContractForm({
     <Modal open onClose={onClose} title="Maintenance contract" width="max-w-2xl">
       <div className="space-y-4">
         <div className="grid gap-3.5 sm:grid-cols-2">
-          <Field label="Company" className="sm:col-span-2">
+          <Field label="Company (pick to auto-fill Name & Address)" className="sm:col-span-2">
             <SearchSelect
               value={a.companyId ?? ''}
               onChange={(id) => {
@@ -596,6 +596,7 @@ function ContractForm({
                   ...x,
                   companyId: c?.id ?? null,
                   companyName: c?.name ?? x.companyName,
+                  notes: c ? c.addressLines.join('\n') : x.notes,
                 }))
               }}
               options={companies
@@ -610,73 +611,98 @@ function ContractForm({
             />
           </Field>
 
-          <Field label="Add machine / product from catalogue" hint="Pick one or more products — each selection adds to the list below." className="sm:col-span-2">
-            <Select
+          <Field label="Name" className="sm:col-span-2">
+            <Input
+              value={a.companyName}
+              onChange={(e) => set('companyName', e.target.value)}
+              placeholder="e.g. Chettinad Hospital Urban Health Centre (Uhc)"
+            />
+          </Field>
+
+          <Field label="Address" className="sm:col-span-2">
+            <TextArea
+              rows={2}
+              value={a.notes}
+              onChange={(e) => set('notes', e.target.value)}
+              placeholder="e.g. Karapakkam, Chennai."
+            />
+          </Field>
+
+          <Field label="Attention" className="sm:col-span-2">
+            <Input
+              value={a.serialNo}
+              onChange={(e) => set('serialNo', e.target.value)}
+              placeholder="e.g. Mr. Karunamoorthy.A.E - Chief BME"
+            />
+          </Field>
+
+          <Field
+            label="Equipment (catalogue)"
+            hint="Search and pick one or more products — each selection adds a line below."
+            className="sm:col-span-2"
+          >
+            <SearchSelect
               value=""
-              onChange={(e) => {
-                const p = products.find((x) => x.id === e.target.value)
+              onChange={(id) => {
+                const p = products.find((x) => x.id === id)
                 if (!p) return
                 setA((x) => {
-                  const parts = x.equipment
-                    .split(',')
+                  const lines = x.equipment
+                    .split('\n')
                     .map((s) => s.trim())
                     .filter(Boolean)
-                  if (!parts.some((s) => s.toLowerCase() === p.name.trim().toLowerCase())) {
-                    parts.push(p.name.trim())
+                  const entry = `${p.name.trim()} - 1 ${p.unit || 'No'}`
+                  if (!lines.some((s) => s.toLowerCase().startsWith(p.name.trim().toLowerCase()))) {
+                    lines.push(entry)
                   }
                   return {
                     ...x,
                     productId: x.productId ?? p.id,
-                    equipment: parts.join(', '),
+                    equipment: lines.join('\n'),
                   }
                 })
               }}
-            >
-              <option value="">Add a product from the catalogue…</option>
-              {products
+              options={products
                 .filter((p) => p.active)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-            </Select>
-          </Field>
-
-          <Field label="Machines / products, as they should read" className="sm:col-span-2">
-            <Input
-              value={a.equipment}
-              onChange={(e) => set('equipment', e.target.value)}
-              placeholder="e.g. Air Compressor, Oil Filter"
+                .map((p) => ({
+                  value: p.id,
+                  label: p.hsn ? `${p.name} (${p.hsn})` : p.name,
+                }))}
+              placeholder="Search and add equipment from catalogue…"
+              searchPlaceholder="Search product…"
+              emptyText="No matching product"
+              allowClear={false}
             />
           </Field>
 
-          <Field label="Serial / machine no">
-            <Input value={a.serialNo} onChange={(e) => set('serialNo', e.target.value)} />
+          <Field label="Equipment" hint="Edit or type additional equipment lines manually." className="sm:col-span-2">
+            <TextArea
+              rows={3}
+              value={a.equipment}
+              onChange={(e) => set('equipment', e.target.value)}
+              placeholder={'IR 3HP Vaccum Pump - 1 No,\nXentech 5HP NL Air Compressor - 1 No'}
+            />
           </Field>
 
-          <Field label="Sold on bill no" hint="So the sale can be found later.">
-            <Input value={a.invoiceNo} onChange={(e) => set('invoiceNo', e.target.value)} />
-          </Field>
-
-          <Field label="Start date" hint="dd.mm.yyyy">
+          <Field label="Commencement of AMC" hint="dd.mm.yyyy">
             <Input value={a.startDate} onChange={(e) => setStart(e.target.value)} />
           </Field>
 
-          <Field label="Ends" hint="A year on, unless you change it.">
+          <Field label="Date of expiry of AMC" hint="A year on, unless you change it.">
             <Input value={a.endDate} onChange={(e) => set('endDate', e.target.value)} />
           </Field>
 
-          <Field label="Amount" hint="Leave blank if it is settled with the customer.">
+          <Field label="Agreement value" hint="Leave blank if settled with the customer.">
             <Input
               value={a.amount === null ? '' : String(a.amount)}
               onChange={(e) =>
                 set('amount', e.target.value.trim() === '' ? null : Number(e.target.value) || 0)
               }
+              placeholder="e.g. 30000"
             />
           </Field>
 
-          <Field label="Still running">
+          <Field label="Reminders">
             <Select
               value={a.active ? 'yes' : 'no'}
               onChange={(e) => set('active', e.target.value === 'yes')}
@@ -684,10 +710,6 @@ function ContractForm({
               <option value="yes">Yes — remind before it lapses</option>
               <option value="no">No — stop reminding</option>
             </Select>
-          </Field>
-
-          <Field label="Notes" className="sm:col-span-2">
-            <Input value={a.notes} onChange={(e) => set('notes', e.target.value)} />
           </Field>
         </div>
 
