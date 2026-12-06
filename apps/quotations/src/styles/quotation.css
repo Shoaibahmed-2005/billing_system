@@ -487,13 +487,30 @@ tr.q-band td {
   to sign by hand instead of moving the rule up the page.
 */
 .quo-sign-slot {
-  min-height: 10mm;
+  position: relative;
+  min-height: 15mm;
+  width: var(--sign-rule);
   display: flex;
-  align-items: flex-end;
+  align-items: center;
+  justify-content: center;
 }
 
-.quo-sign-slot img {
-  max-height: 10mm;
+.quo-sign-slot img.seal-img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  height: 14.5mm;
+  width: 14.5mm;
+  object-fit: contain;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.quo-sign-slot img.signature-img {
+  position: relative;
+  z-index: 2;
+  max-height: 11mm;
   max-width: 34mm;
   object-fit: contain;
 }

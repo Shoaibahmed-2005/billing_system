@@ -393,6 +393,7 @@ function Desk({
   const sheet = useRef<HTMLDivElement>(null)
   const sheetWidthMm = template === 'machine' ? 178 : 164.7
   const [showSignature, setShowSignature] = useState(true)
+  const [showSeal, setShowSeal] = useState(true)
   const { box, scale, height } = useFitToWidth(sheet, sheetWidthMm)
 
   /*
@@ -826,6 +827,22 @@ function Desk({
             Beside the sheet for the same reason the term buttons are: what
             it changes is visible in the preview as you press it.
           */}
+          {seller.seal ? (
+            <label className="mb-3 flex cursor-pointer items-start gap-3 rounded-xl2 border border-line bg-card px-4 py-3">
+              <input
+                type="checkbox"
+                checked={showSeal}
+                onChange={(e) => setShowSeal(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[#b4713a]"
+              />
+              <span className="text-[12.5px] leading-snug text-ink-2">
+                <b className="font-semibold text-ink">Print the seal</b>
+                <br />
+                Turn it off to leave the space blank and stamp the sheet by hand.
+              </span>
+            </label>
+          ) : null}
+
           {seller.signature ? (
             <label className="mb-3 flex cursor-pointer items-start gap-3 rounded-xl2 border border-line bg-card px-4 py-3">
               <input
@@ -864,6 +881,7 @@ function Desk({
                 items={items}
                 fillTo={template === 'machine' ? 6 : 8}
                 signature={showSignature ? seller.signature ?? null : null}
+                seal={showSeal ? seller.seal ?? null : null}
                 className="quo-screen"
               />
             </div>
@@ -899,6 +917,7 @@ function Desk({
                   pageOf={printing.length > 1 ? [i + 1, printing.length] : null}
                   fillTo={template === 'machine' ? 6 : 8}
                   signature={showSignature ? seller.signature ?? null : null}
+                  seal={showSeal ? seller.seal ?? null : null}
                 />
               </div>
             )

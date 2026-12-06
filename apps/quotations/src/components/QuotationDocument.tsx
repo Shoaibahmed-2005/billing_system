@@ -16,6 +16,11 @@ interface Props {
    * so the page does not shift when it is turned off.
    */
   signature?: string | null
+  /**
+   * The company seal to print beneath the signature. Left out when they would
+   * rather stamp the sheet by hand after printing.
+   */
+  seal?: string | null
   /** blank rows, so a short quotation still fills the sheet like the sample */
   fillTo?: number
 
@@ -67,6 +72,7 @@ export default function QuotationDocument({
   items,
   className = '',
   signature = null,
+  seal = null,
   fillTo = 0,
   allItems,
   startNo = 0,
@@ -321,7 +327,8 @@ export default function QuotationDocument({
 
             <div className="quo-sign">
               <div className="quo-sign-slot">
-                {signature ? <img src={signature} alt="" /> : null}
+                {seal ? <img className="seal-img" src={seal} alt="" /> : null}
+                {signature ? <img className="signature-img" src={signature} alt="" /> : null}
               </div>
               <div className="rule" />
               <div>{meta.signatory}</div>

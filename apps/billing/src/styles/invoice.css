@@ -449,7 +449,7 @@ table.hsn tr.hsn-total td {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 12mm;
+  min-height: 17mm;
   padding: 0.5mm 0;
 }
 
@@ -458,8 +458,8 @@ table.hsn tr.hsn-total td {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  height: 10.5mm;
-  width: 10.5mm;
+  height: 15.5mm;
+  width: 15.5mm;
   object-fit: contain;
   z-index: 1;
   pointer-events: none;
