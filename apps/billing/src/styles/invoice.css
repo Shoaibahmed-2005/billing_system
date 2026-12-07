@@ -450,7 +450,8 @@ table.hsn tr.hsn-total td {
   align-items: center;
   justify-content: center;
   min-height: 17mm;
-  padding: 0.5mm 0;
+  /* no padding: the seal fills this box exactly, so it meets the text */
+  padding: 0;
 }
 
 .sign-slot img.seal-img {
@@ -458,8 +459,15 @@ table.hsn tr.hsn-total td {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  height: 15.5mm;
-  width: 15.5mm;
+  /*
+    As tall as the gap it sits in, so it touches "for Naveen Airtech" above
+    and "Authorised Signatory" below, the way the rubber stamp does on a
+    sheet stamped by hand. A fixed height left a visible band of white at
+    each end and made it look shrunk.
+  */
+  height: 100%;
+  width: auto;
+  max-width: 100%;
   object-fit: contain;
   z-index: 1;
   pointer-events: none;
