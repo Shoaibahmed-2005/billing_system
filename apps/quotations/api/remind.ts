@@ -480,11 +480,29 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       every contract is listed with the three things the rule looks at.
       Working that out from the outside means guessing.
     */
+    /*
+      The numbers, each with whether it survives the rule that turns what
+      somebody typed into digits WhatsApp will take. A number that fails it
+      is refused at send time and named in the run report, but nobody reads
+      a run report — the first anyone knows is that one person stopped
+      getting messages. Shown masked: enough to tell which row is which,
+      not enough to be a list of the firm's phone numbers in a URL.
+    */
+    const mask = (p: string) => {
+      const d = whatsappNumber(p)
+      return d ? `…${d.slice(-4)}` : `unusable: "${(p ?? '').slice(0, 20)}"`
+    }
+
     res.status(200).json({
       dry: true,
       today: today.toISOString().slice(0, 10),
       startDays,
       numbers: phones.length,
+      reminderNumbers: phones.map((p) => ({
+        name: p.name || '(no name)',
+        number: mask(p.phone),
+        willSend: Boolean(whatsappNumber(p.phone)),
+      })),
       contracts: rows.map((r) => ({
         company: r.company_name,
         ends: r.end_date,
