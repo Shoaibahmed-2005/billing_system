@@ -465,7 +465,7 @@ table.hsn tr.hsn-total td {
     sheet stamped by hand. A fixed height left a visible band of white at
     each end and made it look shrunk.
   */
-  height: 100%;
+  height: 110%;
   width: auto;
   max-width: 100%;
   object-fit: contain;
