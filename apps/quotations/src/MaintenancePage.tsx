@@ -14,10 +14,16 @@ import {
   type AmcStatus,
 } from '@naveen/shared/amc'
 import { accessToken } from '@naveen/shared/auth'
-import { DEFAULT_REMINDERS, type ReminderPhone, type ReminderSettings } from '@naveen/shared/reminders'
+import {
+  DEFAULT_REMINDERS,
+  type ReminderPhone,
+  type ReminderRun,
+  type ReminderSettings,
+} from '@naveen/shared/reminders'
 import type { Company, Product } from '@naveen/shared/types'
 import {
   deleteAmc,
+  getReminderRun,
   getReminders,
   listAmcs,
   newId,
@@ -99,10 +105,20 @@ export default function MaintenancePage({
     void notifyRenewed(next.id)
   }
 
+  /*
+    How the last automatic run went. A send that Meta refuses — a number it
+    is not allowed to message, most often — used to be reported only in the
+    answer to the scheduler's own request, which nothing reads. Two numbers
+    were dead for days before anybody noticed, and the only symptom was two
+    people saying they had stopped getting messages.
+  */
+  const [lastRun, setLastRun] = useState<ReminderRun | null>(null)
+
   const reload = async () => {
     try {
       setList(await listAmcs())
       setReminders(await getReminders())
+      setLastRun(await getReminderRun())
       setTrouble('')
       setLoaded(true)
     } catch (e) {
@@ -176,6 +192,28 @@ export default function MaintenancePage({
       {trouble ? (
         <div className="mb-5 rounded-xl2 border border-clay/40 bg-clay/10 px-4 py-3 text-[12.5px] text-ink">
           <b>Nothing could be loaded.</b> {trouble}
+        </div>
+      ) : null}
+
+      {lastRun?.trouble?.length ? (
+        <div className="mb-5 rounded-xl2 border border-clay/40 bg-clay/10 px-4 py-3 text-[12.5px] text-ink">
+          <b>
+            {lastRun.trouble.length === 1
+              ? 'One reminder did not get through'
+              : `${lastRun.trouble.length} reminders did not get through`}
+            .
+          </b>{' '}
+          Last run {new Date(lastRun.at).toLocaleString()}, {lastRun.sent} sent.
+          <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-ink-2">
+            {lastRun.trouble.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-ink-2">
+            A number has to be registered with the WhatsApp sender as well as added here. On the
+            free test number that is the recipient list on Meta&rsquo;s API Setup page, five at
+            most.
+          </p>
         </div>
       ) : null}
 

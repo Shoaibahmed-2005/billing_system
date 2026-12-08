@@ -31,6 +31,23 @@ export interface ReminderSettings {
   startDays: number
 }
 
+/**
+ * How the last automatic run went, written by the scheduled sender.
+ *
+ * It exists because a send that fails has nowhere to be seen. The job runs
+ * at nine, Meta refuses a number, and the only evidence is the person who
+ * stopped receiving messages mentioning it a week later — which is how two
+ * numbers were quietly dead here. The screen reads this and says so.
+ */
+export interface ReminderRun {
+  at: string
+  sent: number
+  contracts: number
+  numbers: number
+  /** one line per number that was refused, with the reason Meta gave */
+  trouble: string[]
+}
+
 export const DEFAULT_REMINDERS: ReminderSettings = {
   phones: [],
   startDays: 7,

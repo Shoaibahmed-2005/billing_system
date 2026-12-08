@@ -3,7 +3,7 @@ import type { Company, Invoice, Product, Seller } from '../types'
 import { SELLER as DEFAULT_SELLER } from '../seller'
 import type { Amc } from '../amc'
 import type { Quotation } from '../quote'
-import { DEFAULT_REMINDERS, type ReminderSettings } from '../reminders'
+import { DEFAULT_REMINDERS, type ReminderRun, type ReminderSettings } from '../reminders'
 import { SEED_COMPANIES, SEED_PRODUCTS, seedIds } from '../seed'
 import type { Backend } from './types'
 
@@ -420,6 +420,16 @@ export const supabaseBackend: Backend = {
       (await supabase().from('settings').upsert({ key: 'reminders', value: r })).error,
     )
     return r
+  },
+
+  async getReminderRun() {
+    const { data } = await supabase()
+      .from('settings')
+      .select('value')
+      .eq('key', 'reminderRun')
+      .maybeSingle()
+    // never worth failing the screen over: it is a report, not the data
+    return (data?.value as ReminderRun | undefined) ?? null
   },
 
   async getSeller() {

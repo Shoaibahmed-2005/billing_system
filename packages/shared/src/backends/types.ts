@@ -1,6 +1,6 @@
 import type { Amc } from '../amc'
 import type { Quotation } from '../quote'
-import type { ReminderSettings } from '../reminders'
+import type { ReminderRun, ReminderSettings } from '../reminders'
 import type { Company, Invoice, Product, Seller } from '../types'
 
 /**
@@ -34,6 +34,8 @@ export interface Backend {
   deleteAmc(id: string): Promise<void>
 
   getReminders(): Promise<ReminderSettings>
+  /** how the last scheduled run went, or null if it has never run */
+  getReminderRun(): Promise<ReminderRun | null>
   saveReminders(r: ReminderSettings): Promise<ReminderSettings>
 
   getSeller(): Promise<Seller>

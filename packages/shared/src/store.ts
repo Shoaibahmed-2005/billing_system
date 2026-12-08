@@ -40,6 +40,7 @@ export const saveAmc = backend.saveAmc.bind(backend)
 export const deleteAmc = (id: string) => backend.deleteAmc(id)
 
 export const getReminders = () => backend.getReminders()
+export const getReminderRun = () => backend.getReminderRun()
 export const saveReminders = backend.saveReminders.bind(backend)
 
 export const getSeller = () => backend.getSeller()

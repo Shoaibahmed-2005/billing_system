@@ -258,10 +258,11 @@ export const shouldTell = (
   row: Pick<AmcRow, 'active' | 'end_date' | 'last_reminded_at'>,
   startDays: number,
   today: Date,
+  force = false,
 ): boolean => {
   if (!row.active) return false
   const left = daysLeft(row.end_date, today)
-  return left !== null && left <= startDays && !remindedToday(row.last_reminded_at, today)
+  return left !== null && left <= startDays && (force || !remindedToday(row.last_reminded_at, today))
 }
 
 /* ------------------------------------------------------------- the run -- */
@@ -450,6 +451,12 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   const today = new Date()
   // dry=1 works out who would be told, and tells nobody
   const dry = /[?&]dry=1(&|$)/.test(req.url ?? '')
+  /*
+    force=1 ignores "already told today". For checking that a newly added
+    number actually receives, without waiting until tomorrow morning to
+    find out that it does not.
+  */
+  const force = /[?&]force=1(&|$)/.test(req.url ?? '')
 
   const [amcRes, setRes] = await Promise.all([
     fetch(api('amcs?select=*'), { headers: headers() }),
@@ -465,7 +472,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   const phones: Phone[] = settings.phones ?? []
   const startDays: number = Number(settings.startDays ?? 7)
 
-  const due = rows.filter((r) => shouldTell(r, startDays, today))
+  const due = rows.filter((r) => shouldTell(r, startDays, today, force))
 
   const whoIsDue = due.map((r) => ({
     company: r.company_name,
@@ -546,6 +553,30 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       })
     }
   }
+
+  /*
+    Write down how it went.
+
+    Until now a failed send was reported in the answer to an HTTP request
+    that nothing reads — the scheduler fires at nine in the morning and
+    throws the reply away. So two people stopped receiving reminders and
+    the only sign was those two people saying so, days later. The screen
+    reads this row and says it.
+  */
+  await fetch(api('settings'), {
+    method: 'POST',
+    headers: { ...headers(), Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({
+      key: 'reminderRun',
+      value: {
+        at: new Date().toISOString(),
+        sent,
+        contracts: due.length,
+        numbers: phones.length,
+        trouble,
+      },
+    }),
+  })
 
   res.status(200).json({ sent, contracts: due.length, numbers: phones.length, trouble })
 }

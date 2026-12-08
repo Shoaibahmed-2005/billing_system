@@ -167,6 +167,11 @@ export const localBackend: Backend = {
     return { ...DEFAULT_REMINDERS, ...read<Partial<ReminderSettings>>(KEY.reminders, {}) }
   },
 
+  async getReminderRun() {
+    // nothing runs on a schedule against browser storage
+    return null
+  },
+
   async saveReminders(r) {
     write(KEY.reminders, r)
     return r
